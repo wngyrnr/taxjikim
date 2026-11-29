@@ -527,7 +527,9 @@ export function useAdminChat(myUserId) {
       setSelectedRoomState({ ...room, status: 'IN_PROGRESS' });
       updateParams({ status: 'IN_PROGRESS', roomId: room.roomId });
     } catch (cause) {
-      setNotice(cause.code === 'ROOM_ALREADY_CLAIMED' ? '이미 다른 관리자가 입장한 상담방입니다.' : cause.message);
+      // ROOM_ALREADY_CLAIMED는 다른 관리자의 입장뿐 아니라 회원의 취소 등 대기 상태가 아닌 경우도 포함한다.
+      // "다른 관리자가 입장"으로 단정하지 않고 서버가 준 메시지를 그대로 보여준다.
+      setNotice(cause.message);
       reloadList();
     }
   };

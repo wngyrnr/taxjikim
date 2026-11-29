@@ -79,7 +79,7 @@ export function getAdminRoom(roomId) {
   return requestChat({ url: `/admin/chat/rooms/${roomId}` });
 }
 
-// 입장: 대기 -> 진행중. 이미 다른 관리자가 입장했으면 409(ROOM_ALREADY_CLAIMED)
+// 입장: 대기 -> 진행중. 대기 상태가 아니면(다른 관리자 입장, 회원 취소 등) 409(ROOM_ALREADY_CLAIMED)
 export function enterAdminRoom(roomId) {
   return requestChat({ url: `/admin/chat/rooms/${roomId}/enter`, method: 'POST' });
 }
