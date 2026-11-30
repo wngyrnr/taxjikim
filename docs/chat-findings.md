@@ -10,7 +10,7 @@
 | 1. 종료된 상담의 마지막 메시지를 회원 위젯에서 볼 수 없음 | 해결 (`a3f59c2`) |
 | 1-B. 관리자 REST 폴백 전송이 실시간으로 안 가고 읽음 플래그가 덮임 | 해결 (`e90bdab`) |
 | 2. 회원이 취소한 대기방 입장 시 잘못된 안내 | 해결 (`e55a677`) |
-| 3. 종료된 방에도 WebSocket 핸드셰이크 성공 | **남음** |
+| 3. 종료된 방에도 WebSocket 핸드셰이크 성공 | 해결 (`f09f8fe`) |
 | 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나감 | **남음** |
 | 5. 첫 연결 중에도 "연결이 끊어졌습니다" 경고 | **남음** |
 | 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보냄 | **남음** |
@@ -104,13 +104,19 @@
 포괄하므로, 서버 메시지를 그대로 보여주도록 바꿨다. 코드별 메시지 분기(`ROOM_NOT_WAITING` 등)는 하지
 않았다 — 서버 메시지 자체가 두 경우를 정확히 설명하고 있어 추가 분기가 필요하지 않았다.
 
+### 3. 종료된(CLOSED) 방에도 WebSocket 핸드셰이크가 성공했다 — `f09f8fe`
+
+`ChatHandshakeInterceptor`는 방 존재와 소유자만 보고 `STATUS`는 확인하지 않았다. CLOSED 방에 연결이 열리고
+`afterConnectionEstablished`의 읽음 처리까지 실행됐다. 프런트는 CLOSED 방에 연결하지 않아 화면 문제는 없었지만
+API 레벨에서는 열려 있었다.
+
+`beforeHandshake`의 소유자 확인 다음 단계로 `STATUS == CLOSED`면 409로 거절하는 검사를 추가했다. 로그인
+플로우를 거친 실제 브라우저/WebSocket 재현은 하지 않았고, 회귀 테스트(`ChatHandshakeInterceptorTest`,
+`3871b8b`)로 CLOSED 방 거절과 기존 정상 동작(IN_PROGRESS 방 회원 입장 허용)을 확인했다. 수정 전 코드에
+같은 테스트를 돌려 실제로 실패하는 것도 확인했다. `back/src/test/`는 기본적으로 git 추적 대상이 아니라서
+(`.gitignore`) 이 파일만 강제로 추가했다(`chatbot-recovery.md`의 `ChatbotRecoveryTest`와 같은 방식).
+
 ## 남은 항목
-
-### 3. 종료된(CLOSED) 방에도 WebSocket 핸드셰이크가 성공한다 (런타임 확인)
-
-`ChatHandshakeInterceptor`는 방 존재와 소유자만 보고 `STATUS`는 확인하지 않는다. CLOSED 방에 연결이 열리고
-`afterConnectionEstablished`의 읽음 처리까지 실행된다. 프런트는 CLOSED 방에 연결하지 않아 화면 문제는 없지만
-API 레벨에서는 열려 있다.
 
 ### 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나간다 (런타임 확인)
 
