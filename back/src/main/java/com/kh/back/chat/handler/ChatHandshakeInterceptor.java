@@ -69,6 +69,13 @@ public class ChatHandshakeInterceptor implements HandshakeInterceptor {
             return false;
         }
 
+        // 5. 이미 종료된 방이면 더 이상 실시간으로 주고받을 것이 없으므로 연결 자체를 거절한다.
+        // 프런트는 CLOSED 방에 연결을 시도하지 않지만, API 레벨에서는 이 검사가 없으면 핸드셰이크가 그대로 성공했다.
+        if ("CLOSED".equals(room.getStatus())) {
+            response.setStatusCode(HttpStatus.CONFLICT);
+            return false;
+        }
+
         // 여기 담아두는 값은 그대로 WebSocketSession.getAttributes()로 넘어가서 ChatWebSocketHandler가 그대로 쓴다.
         attributes.put("userId", userId);
         attributes.put("role", userId.equals(room.getUserId()) ? "MEMBER" : "ADMIN");
