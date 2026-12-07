@@ -11,7 +11,7 @@
 | 1-B. 관리자 REST 폴백 전송이 실시간으로 안 가고 읽음 플래그가 덮임 | 해결 (`e90bdab`) |
 | 2. 회원이 취소한 대기방 입장 시 잘못된 안내 | 해결 (`e55a677`) |
 | 3. 종료된 방에도 WebSocket 핸드셰이크 성공 | 해결 (`f09f8fe`) |
-| 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나감 | 해결 (`{커밋 해시}`) |
+| 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나감 | 해결 (`00c32a0`) |
 | 5. 첫 연결 중에도 "연결이 끊어졌습니다" 경고 | **남음** |
 | 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보냄 | **남음** |
 | 7. 그 외 작은 것들 | **남음** |
@@ -116,7 +116,7 @@ API 레벨에서는 열려 있었다.
 같은 테스트를 돌려 실제로 실패하는 것도 확인했다. `back/src/test/`는 기본적으로 git 추적 대상이 아니라서
 (`.gitignore`) 이 파일만 강제로 추가했다(`chatbot-recovery.md`의 `ChatbotRecoveryTest`와 같은 방식).
 
-### 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나갔다 — `{커밋 해시}`
+### 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나갔다 — `00c32a0`
 
 응답 실측: `{"content":"...","messageId":1344,"read":false,...}`. 반면 프런트의 낙관적 갱신 메시지
 (`useChatStore.js`의 `useRoomMessages.send`)는 `isRead: false`로 만든다 → 키가 다르다. 지금은 이 값을 읽는
