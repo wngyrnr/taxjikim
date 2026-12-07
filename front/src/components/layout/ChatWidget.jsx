@@ -20,7 +20,17 @@ export default function ChatWidget() {
   const endRef = useRef(null);
   // 아직 상담방이 없거나(첫 문의) 종료된 방이면 소켓을 연결하지 않으므로, 그 상태를 "끊김"으로 취급하지 않는다.
   const hasActiveRoom = Boolean(room) && room.status !== 'CLOSED';
-  const disconnected = hasActiveRoom && !connected;
+  // 소켓이 아직 한 번도 연결되지 않았으면 "최초 연결 중"이고, 한 번 연결된 뒤에 끊기면 "재연결 중"이다.
+  // 전자는 정상 과정이라 경고로 보일 필요가 없다 — 패널을 연 순간부터 핸드셰이크가 끝날 때까지 잠깐 뜨는
+  // 빨간 경고가 이 구분이 없어서 생겼다.
+  const [hasConnectedOnce, setHasConnectedOnce] = useState(false);
+  useEffect(() => {
+    if (connected) setHasConnectedOnce(true);
+    else if (!hasActiveRoom) setHasConnectedOnce(false);
+  }, [connected, hasActiveRoom]);
+  const notConnected = hasActiveRoom && !connected;
+  const connecting = notConnected && !hasConnectedOnce;
+  const disconnected = notConnected && hasConnectedOnce;
 
   const lastAt = messages[messages.length - 1]?.createdAt;
   // 상담사가 입장만 하고 아직 답장이 없을 때만 "기다리는 중" 문구를 보여준다.
@@ -41,7 +51,7 @@ export default function ChatWidget() {
   const send = async (e) => {
     e.preventDefault();
     if (!text.trim()) { toast('메시지를 입력하세요'); return; }
-    if (disconnected) { toast('연결이 끊어져 보낼 수 없습니다'); return; }
+    if (notConnected) { toast('연결이 끊어져 보낼 수 없습니다'); return; }
     const content = text;
     setText('');
     try {
@@ -77,6 +87,7 @@ export default function ChatWidget() {
             </div>
           ) : (
             <>
+              {connecting && <p className="chat-note">연결 중입니다…</p>}
               {disconnected && <p className="chat-warn" role="alert">연결이 끊어졌습니다. 다시 연결 중입니다…</p>}
               {error && <p className="chat-warn" role="alert">{error}</p>}
               <div className="chat-body">
@@ -112,7 +123,7 @@ export default function ChatWidget() {
                   onChange={(e) => setText(e.target.value)}
                   disabled={room?.status === 'CLOSED'}
                 />
-                <Button type="submit" variant="primary" size="sm" disabled={disconnected || room?.status === 'CLOSED'}>보내기</Button>
+                <Button type="submit" variant="primary" size="sm" disabled={notConnected || room?.status === 'CLOSED'}>보내기</Button>
                 {hasActiveRoom && (
                   <Button variant="danger" size="sm" onClick={handleClose}>상담 종료</Button>
                 )}
