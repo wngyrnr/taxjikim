@@ -102,6 +102,11 @@ function useRoomMessages({
       setMessages((prev) => [...prev, message]);
       if (roomClosed) onRoomClosed?.();
     },
+    // 상대가 지금까지 내가 보낸 메시지를 읽었다는 신호. 어떤 메시지인지는 모르므로 내가 보낸 메시지를
+    // 전부 읽음으로 표시한다 — 화면에는 가장 최근 내 메시지에만 읽음/읽지 않음을 보여주므로 충분하다.
+    onRead: () => {
+      setMessages((prev) => prev.map((m) => (m.senderId === myUserId ? { ...m, isRead: true } : m)));
+    },
     onError: (code, message) => {
       setError(message);
       // 상대가 먼저 상담을 종료해 내가 보낸 메시지가 거절된 경우. 서버가 남긴 종료 안내 메시지가 먼저
