@@ -27,6 +27,8 @@ export default function ChatWidget() {
   // room.status는 관리자가 입장해도 로컬에서 바로 갱신되지 않아 계속 WAITING으로 남을 수 있으므로,
   // 실제로 상담사가 보낸 메시지가 왔는지로 판단한다.
   const hasAdminReply = messages.some((m) => m.senderId !== user?.userId);
+  // 내가 보낸 메시지 중 가장 최근 것에만 읽음/읽지 않음을 보여준다(카카오톡처럼 매 메시지마다 보여주지 않는다).
+  const lastOwnMessageId = [...messages].reverse().find((m) => m.senderId === user?.userId)?.messageId;
 
   // 메시지가 도착하거나 패널을 열면 맨 아래로 스크롤한다 (읽음 처리는 useMemberChat이 담당한다)
   useEffect(() => {
@@ -83,10 +85,14 @@ export default function ChatWidget() {
                 {!loading && !room && <p className="chat-note">궁금한 점을 남겨 주세요.</p>}
                 {messages.map((m) => {
                   const fromAdmin = m.senderId !== user?.userId;
+                  const showReadStatus = !fromAdmin && m.messageId === lastOwnMessageId;
                   return (
                     <div key={m.messageId} className={`chat-msg ${fromAdmin ? 'admin' : 'member'}`}>
                       <p>{m.content}</p>
-                      <span>{fromAdmin ? '상담사 · ' : ''}{formatClockTime(m.createdAt)}</span>
+                      <span>
+                        {fromAdmin ? '상담사 · ' : ''}{formatClockTime(m.createdAt)}
+                        {showReadStatus ? ` · ${m.isRead ? '읽음' : '읽지 않음'}` : ''}
+                      </span>
                     </div>
                   );
                 })}

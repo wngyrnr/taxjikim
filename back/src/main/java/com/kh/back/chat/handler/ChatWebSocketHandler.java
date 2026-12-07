@@ -57,6 +57,9 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         String role = (String) session.getAttributes().get("role");
         if (userId != null) {
             markAsReadQuietly(Long.valueOf(roomId), userId, role);
+            // 방금 읽음 처리된 메시지들은 상대방이 보낸 것이므로, 상대방이 지금 연결돼 있으면 "내가 보낸 메시지가
+            // 읽혔다"는 걸 알려준다.
+            notifySenderRead(roomId, userId);
         }
     }
 
@@ -126,7 +129,25 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             if (sendMessage(recipient, saved)) {
                 markDeliveredAsReadQuietly(Long.valueOf(roomId), saved.getMessageId(), recipientId,
                         (String) recipient.getAttributes().get("role"));
+                notifySenderRead(roomId, recipientId);
             }
+        }
+    }
+
+    // 읽음 처리가 일어났을 때, 그 메시지를 보낸 쪽(읽은 사람 본인 제외)에게 알려준다. 1:1 상담이라
+    // "읽은 사람이 아닌 세션"은 곧 발신자다. 어떤 메시지인지는 넘기지 않는다 — 프런트는 "내가 보낸 메시지가
+    // 지금 다 읽혔다"로만 반영하면 되기 때문이다(가장 최근 메시지에만 읽음 표시를 보여주는 정도로 충분하다).
+    private void notifySenderRead(String roomId, Long readerId) {
+        Set<WebSocketSession> roomSessions = rooms.get(roomId);
+        if (roomSessions == null) {
+            return;
+        }
+        for (WebSocketSession session : roomSessions) {
+            Long sessionUserId = (Long) session.getAttributes().get("userId");
+            if (sessionUserId == null || sessionUserId.equals(readerId)) {
+                continue;
+            }
+            send(session, Map.of("type", "READ", "roomId", Long.valueOf(roomId)));
         }
     }
 

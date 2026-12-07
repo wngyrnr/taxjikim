@@ -11,7 +11,7 @@
 | 1-B. 관리자 REST 폴백 전송이 실시간으로 안 가고 읽음 플래그가 덮임 | 해결 (`e90bdab`) |
 | 2. 회원이 취소한 대기방 입장 시 잘못된 안내 | 해결 (`e55a677`) |
 | 3. 종료된 방에도 WebSocket 핸드셰이크 성공 | 해결 (`f09f8fe`) |
-| 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나감 | **남음** |
+| 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나감 | 해결 (`{커밋 해시}`) |
 | 5. 첫 연결 중에도 "연결이 끊어졌습니다" 경고 | **남음** |
 | 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보냄 | **남음** |
 | 7. 그 외 작은 것들 | **남음** |
@@ -116,14 +116,22 @@ API 레벨에서는 열려 있었다.
 같은 테스트를 돌려 실제로 실패하는 것도 확인했다. `back/src/test/`는 기본적으로 git 추적 대상이 아니라서
 (`.gitignore`) 이 파일만 강제로 추가했다(`chatbot-recovery.md`의 `ChatbotRecoveryTest`와 같은 방식).
 
-## 남은 항목
-
-### 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나간다 (런타임 확인)
+### 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나갔다 — `{커밋 해시}`
 
 응답 실측: `{"content":"...","messageId":1344,"read":false,...}`. 반면 프런트의 낙관적 갱신 메시지
 (`useChatStore.js`의 `useRoomMessages.send`)는 `isRead: false`로 만든다 → 키가 다르다. 지금은 이 값을 읽는
 곳이 없어 증상이 없지만, 읽음 표시를 붙이는 순간 어긋난다.
-고치는 방향: `@JsonProperty("isRead")`로 맞추거나, 쓰지 않는 필드를 양쪽에서 제거한다.
+
+원인은 Lombok이 boolean 필드 `isRead`에 만드는 getter 이름이 `isRead()`인데, Jackson은 boolean getter의
+`is` 접두사를 항상 떼어내 JSON 키를 `read`로 만들기 때문이다. Lombok 기본 getter 생성을 끄고
+(`@Getter(AccessLevel.NONE)`) `@JsonGetter("isRead")`를 붙인 getter를 직접 선언해 키를 `isRead`로 맞췄다.
+MyBatis는 getter가 아니라 setter(`setRead`, Lombok이 그대로 생성)로 컬럼을 매핑하므로 이 변경과 무관하다.
+프런트는 이 값을 읽는 곳이 없어 수정하지 않았다.
+
+회귀 테스트(`ChatMessageDtoTest`)로 직렬화한 JSON에 `isRead` 키가 있고 `read` 키는 없는지 확인했다.
+수정 전 코드로 같은 테스트를 돌려 실제로 실패하는 것도 확인했다.
+
+## 남은 항목
 
 ### 5. 첫 연결 중에도 "연결이 끊어졌습니다" 경고가 뜬다 (코드 기준, 실행으로는 미확인)
 
