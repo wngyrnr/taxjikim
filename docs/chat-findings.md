@@ -14,7 +14,7 @@
 | 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나감 | 해결 (`00c32a0`) |
 | 5. 첫 연결 중에도 "연결이 끊어졌습니다" 경고 | 해결 (`53ba81a`) |
 | 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보냄 | 해결 (`{커밋 해시}`) |
-| 7. 그 외 작은 것들 | **남음** |
+| 7. 그 외 작은 것들 | 해결 (`{커밋 해시}`) |
 
 ## 실행 환경과 재현 방법
 
@@ -164,9 +164,16 @@ lint(`npm run lint`)·build(`npm run build`) 통과 확인. 로컬 백엔드·�
 브라우저로 직접 실행해 확인하지는 않았다(코드·쿼리 기준 수정). 백엔드 컴파일(`gradlew compileJava`), 프런트
 lint(`npm run lint`)·build(`npm run build`) 통과는 확인했다.
 
-### 7. 그 외 작은 것들
+### 7. 그 외 작은 것들 — `{커밋 해시}`
 
-- 관리자 화면은 연결이 끊긴 동안에도 보내기를 막지 않고, 훅이 주는 `messagesError`도 표시하지 않는다
-  (`AdminChatsPage.jsx`). 관리자가 전송 실패를 알 방법이 없다.
-- `useChatSocket.js`: 렌더 중에 ref를 바꿔 oxlint가 `react(refs)` 경고를 낸다. 할당을 effect로 옮기는 게 맞다.
-- 회원 입력창은 `maxLength={500}`인데 서버 한도는 1000자, 관리자 입력창은 1000이다.
+- 관리자 화면은 훅이 주는 `messagesError`를 표시하지 않아 관리자가 전송 실패(예: 재연결 5회 실패)를 알 방법이
+  없었다. 보내기 자체를 막는 건 의도한 동작이다 — `useRoomMessages.send`가 소켓이 끊겨 있으면 REST로
+  폴백해(`1-B` 참고) 관리자는 끊긴 동안에도 보낼 수 있어야 한다. `AdminChatsPage.jsx`에서 `messagesError`를
+  구독해 회원 위젯과 같은 방식(`chat-warn`)으로 보여주도록 추가했다.
+- `useChatSocket.js`: 최신 콜백을 담는 `handlersRef.current = {...}` 대입이 렌더 중에 실행돼 oxlint가
+  `react(refs)` 경고를 냈다. 같은 대입을 `useEffect`(의존성 배열 없음, 매 렌더 후 실행)로 옮겼다 — 동작은
+  그대로고(여전히 매 렌더 후 최신 콜백으로 갱신됨) 렌더 중 ref 접근만 없앴다.
+- 회원 입력창 `maxLength`를 관리자 입력창·서버 한도와 같은 1000으로 맞췄다(기존 500).
+
+lint(`npm run lint`)·build(`npm run build`) 통과 확인 — `useChatSocket.js`의 `react(refs)` 경고가 사라진 것도
+lint 출력으로 확인했다. 브라우저로 직접 띄워 확인하지는 않았다.
