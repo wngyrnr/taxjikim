@@ -14,7 +14,7 @@ import {
   closeMemberRoom,
   getAdminRooms,
   getAdminRoom,
-  getAdminRoomUnreadCount,
+  getAdminRoomUnreadCounts,
   getAdminWaitingCount,
   enterAdminRoom,
   closeAdminRoom,
@@ -448,28 +448,22 @@ export function useAdminChat(myUserId) {
       .finally(() => setLoadingMore(false));
   }, [status, hasMore, loadingMore, nextCursor]);
 
-  // 진행 중 목록에서, 내가 담당 중인 방마다 안읽은 메시지 수를 확인해 새 메시지 배지로 보여준다.
+  // 진행 중 목록에서, 내가 담당 중인 방들의 안읽은 메시지 수를 새 메시지 배지로 보여준다.
+  // 방마다 따로 묻지 않고 한 번의 요청으로 전부 받아온다(방이 많아도 요청은 하나).
   const [unreadByRoom, setUnreadByRoom] = useState({});
   useEffect(() => {
-    if (status !== 'IN_PROGRESS') {
-      setUnreadByRoom({});
-      return;
-    }
-    const myRooms = rooms.filter((r) => r.adminId === myUserId);
-    if (!myRooms.length) {
+    if (status !== 'IN_PROGRESS' || !rooms.some((r) => r.adminId === myUserId)) {
       setUnreadByRoom({});
       return;
     }
     let active = true;
-    Promise.all(
-      myRooms.map((r) =>
-        getAdminRoomUnreadCount(r.roomId)
-          .then((result) => [r.roomId, result.data])
-          .catch(() => [r.roomId, 0])
-      )
-    ).then((pairs) => {
-      if (active) setUnreadByRoom(Object.fromEntries(pairs));
-    });
+    getAdminRoomUnreadCounts()
+      .then((result) => {
+        if (active) setUnreadByRoom(result.data ?? {});
+      })
+      .catch(() => {
+        if (active) setUnreadByRoom({});
+      });
     return () => {
       active = false;
     };

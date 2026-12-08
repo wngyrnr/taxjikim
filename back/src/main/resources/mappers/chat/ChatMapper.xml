@@ -227,4 +227,18 @@
           AND m.IS_READ = FALSE
     </select>
 
+    <!-- 담당 관리자가 진행중으로 맡고 있는 방별 안 읽은 메시지 수 (목록 배지용). 방 수와 무관하게 한 번에 조회한다. -->
+    <select id="countUnreadByRoomsForAdmin" resultType="com.kh.back.chat.dto.ChatRoomUnreadDto">
+        SELECT
+            m.ROOM_ID AS roomId,
+            COUNT(*) AS unreadCount
+        FROM chat_messages m
+        INNER JOIN chat_rooms r ON r.ROOM_ID = m.ROOM_ID
+        WHERE r.ADMIN_ID = #{adminId}
+          AND r.STATUS = 'IN_PROGRESS'
+          AND m.SENDER_ID != #{adminId}
+          AND m.IS_READ = FALSE
+        GROUP BY m.ROOM_ID
+    </select>
+
 </mapper>

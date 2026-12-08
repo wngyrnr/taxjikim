@@ -100,7 +100,8 @@ export function markAdminRead(roomId) {
   return requestChat({ url: `/admin/chat/rooms/${roomId}/messages/read`, method: 'PATCH' });
 }
 
-// 담당 중인 방 하나의 안읽은 메시지 수. 진행 중 목록의 새 메시지 표시에 쓴다.
-export function getAdminRoomUnreadCount(roomId) {
-  return requestChat({ url: `/admin/chat/rooms/${roomId}/unread-count` });
+// 담당 중인 진행중 방들의 방별 안읽은 메시지 수(roomId -> count 맵, 안읽은 메시지가 없는 방은 빠져 있음).
+// 진행 중 목록의 새 메시지 표시에 쓴다. 방 수와 무관하게 한 번의 요청으로 가져온다.
+export function getAdminRoomUnreadCounts() {
+  return requestChat({ url: '/admin/chat/rooms/unread-counts' });
 }

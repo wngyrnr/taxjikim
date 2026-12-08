@@ -7,6 +7,7 @@ import com.kh.back.chat.dto.ChatRoomPageDto;
 import com.kh.back.chat.dto.ChatRoomSummaryDto;
 
 import java.util.List;
+import java.util.Map;
 
 public interface ChatService {
 
@@ -68,4 +69,7 @@ public interface ChatService {
 
     // 담당 관리자가 진행중으로 맡고 있는 모든 방의 안 읽은 메시지 수 합계 (대시보드)
     long getTotalUnreadCountForAdmin(Long adminId);
+
+    // 담당 관리자가 진행중으로 맡고 있는 방별 안 읽은 메시지 수 (목록 배지용). 안 읽은 메시지가 없는 방은 포함되지 않는다.
+    Map<Long, Long> getUnreadCountsForAdmin(Long adminId);
 }

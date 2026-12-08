@@ -5,6 +5,7 @@ import com.kh.back.chat.dto.ChatRoomDto;
 import com.kh.back.chat.dto.ChatHistoryRoomDto;
 import com.kh.back.chat.dto.ChatRoomPageDto;
 import com.kh.back.chat.dto.ChatRoomSummaryDto;
+import com.kh.back.chat.dto.ChatRoomUnreadDto;
 import com.kh.back.chat.event.ChatMessageSentEvent;
 import com.kh.back.chat.event.ChatRoomClosedEvent;
 import com.kh.back.chat.mapper.ChatMapper;
@@ -22,6 +23,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -285,6 +287,12 @@ public class ChatServiceImpl implements ChatService {
     @Override
     public long getTotalUnreadCountForAdmin(Long adminId) {
         return chatMapper.countUnreadForAdmin(adminId);
+    }
+
+    @Override
+    public Map<Long, Long> getUnreadCountsForAdmin(Long adminId) {
+        return chatMapper.countUnreadByRoomsForAdmin(adminId).stream()
+                .collect(Collectors.toMap(ChatRoomUnreadDto::getRoomId, ChatRoomUnreadDto::getUnreadCount));
     }
 
     private ChatRoomDto requireRoom(Long roomId) {

@@ -13,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 // 접근 권한(관리자만 허용)은 SecurityConfig의 hasRole("ADMIN")이 처리한다.
 @RestController
@@ -95,5 +96,12 @@ public class AdminChatApiController {
     @GetMapping("/unread-count")
     public ApiResponse<Long> getTotalUnreadCount(@AuthenticationPrincipal CustomUserDetails principal) {
         return ApiResponse.ok(chatService.getTotalUnreadCountForAdmin(principal.getUserId()));
+    }
+
+    // 담당 중인 진행중 방들의 방별 안 읽은 메시지 수 (목록 배지용). 방 수와 무관하게 한 번의 요청으로 가져온다.
+    // 안 읽은 메시지가 없는 방은 결과 맵에 들어 있지 않다.
+    @GetMapping("/rooms/unread-counts")
+    public ApiResponse<Map<Long, Long>> getUnreadCounts(@AuthenticationPrincipal CustomUserDetails principal) {
+        return ApiResponse.ok(chatService.getUnreadCountsForAdmin(principal.getUserId()));
     }
 }
