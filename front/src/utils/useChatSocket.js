@@ -28,8 +28,11 @@ export function useChatSocket(roomId, { onMessage, onError, onRead } = {}) {
   const [connected, setConnected] = useState(false);
   const socketRef = useRef(null);
   // 최신 콜백을 ref로 들고 있어, roomId가 같은 동안은 콜백이 바뀌어도 재연결하지 않는다.
+  // 렌더 중에는 ref를 바꾸지 않고(oxlint react(refs)), 렌더가 끝난 뒤 effect에서 반영한다.
   const handlersRef = useRef({ onMessage, onError, onRead });
-  handlersRef.current = { onMessage, onError, onRead };
+  useEffect(() => {
+    handlersRef.current = { onMessage, onError, onRead };
+  });
 
   useEffect(() => {
     if (!roomId) {

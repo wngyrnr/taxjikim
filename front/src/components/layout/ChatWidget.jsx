@@ -118,7 +118,7 @@ export default function ChatWidget() {
                   className="in"
                   aria-label="메시지 입력"
                   placeholder="메시지를 입력하세요"
-                  maxLength={500}
+                  maxLength={1000}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   disabled={room?.status === 'CLOSED'}

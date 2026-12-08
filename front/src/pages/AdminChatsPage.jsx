@@ -18,7 +18,7 @@ export default function AdminChatsPage() {
   const { user } = useAuth();
   const {
     status, setStatus, rooms, listLoading, listError, hasMore, loadingMore, loadMore, unreadByRoom,
-    selectedRoom, messages, messagesLoading, connected, send, open, close, notice,
+    selectedRoom, messages, messagesLoading, messagesError, connected, send, open, close, notice,
   } = useAdminChat(user?.userId);
   const toast = useToast();
   const [text, setText] = useState('');
@@ -125,6 +125,7 @@ export default function AdminChatsPage() {
               {selectedRoom.status === 'IN_PROGRESS' && !connected && (
                 <p className="chat-warn" role="alert">연결 중입니다…</p>
               )}
+              {messagesError && <p className="chat-warn" role="alert">{messagesError}</p>}
               <div className="chat-body" ref={bodyRef}>
                 {messagesLoading && <p className="state-msg">불러오는 중입니다.</p>}
                 {messages.map((m) => {
