@@ -13,7 +13,7 @@
 | 3. 종료된 방에도 WebSocket 핸드셰이크 성공 | 해결 (`f09f8fe`) |
 | 4. `ChatMessageDto.isRead`가 JSON에서 `read`로 나감 | 해결 (`00c32a0`) |
 | 5. 첫 연결 중에도 "연결이 끊어졌습니다" 경고 | 해결 (`53ba81a`) |
-| 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보냄 | **남음** |
+| 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보냄 | 해결 (`{커밋 해시}`) |
 | 7. 그 외 작은 것들 | **남음** |
 
 ## 실행 환경과 재현 방법
@@ -147,14 +147,22 @@ lint(`npm run lint`)·build(`npm run build`) 통과 확인. 로컬 백엔드·�
 "연결 중입니다…" 계열 문구만 보이고, 백엔드를 강제로 내려 실제로 끊었을 때는 기존처럼 "연결이
 끊어졌습니다. 다시 연결 중입니다…" 경고와 함께 보내기 버튼이 막히는 것을 확인했다.
 
-## 남은 항목
-
-### 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보낸다 (코드 기준)
+### 6. 관리자 목록 폴링이 방 수만큼 요청을 더 보냈다 — `{커밋 해시}`
 
 `useChatStore.js`의 `useAdminChat` — 8초마다 목록을 새로 받고, 그 결과로 `unreadByRoom`을 방마다 1건씩
-조회한다. 담당 방 10개면 8초마다 11개 요청. 서버에 합계 API(`GET /api/v1/admin/chat/unread-count`)가 있지만
-프런트는 호출하지 않는다(`api/chat.js`에 정의가 없다). 합계라 방별 배지를 대체하진 못하므로, 방별 안읽은
-수를 한 번에 주는 엔드포인트가 필요하다.
+(`getAdminRoomUnreadCount`) 조회했다. 담당 방 10개면 8초마다 11개 요청. 기존 합계 API
+(`GET /api/v1/admin/chat/unread-count`)는 합계만 줘서 방별 배지를 대체하지 못했다.
+
+방별 안읽은 수를 한 번에 주는 엔드포인트를 추가했다. `ChatMapper.countUnreadByRoomsForAdmin`이
+`chat_messages`를 `chat_rooms`와 조인해 담당 관리자의 `IN_PROGRESS` 방 전체를 `ROOM_ID`로 `GROUP BY`해
+한 번의 쿼리로 돌려준다(안읽은 메시지가 없는 방은 결과에서 빠진다 — 0으로 간주). 이를
+`ChatService.getUnreadCountsForAdmin`이 `Map<Long, Long>`으로 모아 `GET
+/api/v1/admin/chat/rooms/unread-counts`로 노출하고, 프런트의 `getAdminRoomUnreadCounts`가 이 엔드포인트를
+한 번만 호출하도록 `useAdminChat`의 `Promise.all` 반복 호출을 대체했다. 기존 방별 엔드포인트
+(`GET /rooms/{roomId}/unread-count`)는 다른 곳에서 쓰지 않아 그대로 뒀다.
+
+브라우저로 직접 실행해 확인하지는 않았다(코드·쿼리 기준 수정). 백엔드 컴파일(`gradlew compileJava`), 프런트
+lint(`npm run lint`)·build(`npm run build`) 통과는 확인했다.
 
 ### 7. 그 외 작은 것들
 
