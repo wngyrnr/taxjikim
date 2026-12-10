@@ -4,6 +4,7 @@ import com.kh.back.chat.dto.ChatMessageDto;
 import com.kh.back.chat.dto.ChatHistoryRoomDto;
 import com.kh.back.chat.dto.ChatRoomDto;
 import com.kh.back.chat.dto.ChatRoomSummaryDto;
+import com.kh.back.chat.dto.ChatRoomUnreadDto;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -72,4 +73,8 @@ public interface ChatMapper {
 
     // 담당 관리자의 진행중 방 전체에서 안 읽은 메시지 수 합계 (대시보드)
     long countUnreadForAdmin(@Param("adminId") Long adminId);
+
+    // 담당 관리자의 진행중 방별 안 읽은 메시지 수 (목록 배지용, 방 수와 무관하게 한 번의 쿼리로 가져온다).
+    // 안 읽은 메시지가 없는 방은 결과에 나타나지 않는다(0으로 간주).
+    List<ChatRoomUnreadDto> countUnreadByRoomsForAdmin(@Param("adminId") Long adminId);
 }

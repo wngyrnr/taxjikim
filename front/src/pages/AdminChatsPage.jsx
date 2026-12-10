@@ -18,13 +18,15 @@ export default function AdminChatsPage() {
   const { user } = useAuth();
   const {
     status, setStatus, rooms, listLoading, listError, hasMore, loadingMore, loadMore, unreadByRoom,
-    selectedRoom, messages, messagesLoading, connected, send, open, close, notice,
+    selectedRoom, messages, messagesLoading, messagesError, connected, send, open, close, notice,
   } = useAdminChat(user?.userId);
   const toast = useToast();
   const [text, setText] = useState('');
   const bodyRef = useRef(null);
 
   const lastAt = messages[messages.length - 1]?.createdAt;
+  // 내가(관리자) 보낸 메시지 중 가장 최근 것에만 읽음/읽지 않음을 보여준다.
+  const lastOwnMessageId = [...messages].reverse().find((m) => m.senderId === user?.userId)?.messageId;
 
   // 메시지가 도착하거나 방을 열면 대화창만 맨 아래로 스크롤한다.
   // scrollIntoView는 대화창이 화면에 완전히 보이지 않을 때 페이지 전체를 스크롤시켜버리므로,
@@ -123,14 +125,19 @@ export default function AdminChatsPage() {
               {selectedRoom.status === 'IN_PROGRESS' && !connected && (
                 <p className="chat-warn" role="alert">연결 중입니다…</p>
               )}
+              {messagesError && <p className="chat-warn" role="alert">{messagesError}</p>}
               <div className="chat-body" ref={bodyRef}>
                 {messagesLoading && <p className="state-msg">불러오는 중입니다.</p>}
                 {messages.map((m) => {
                   const fromMember = m.senderId !== user?.userId;
+                  const showReadStatus = !fromMember && m.messageId === lastOwnMessageId;
                   return (
                     <div key={m.messageId} className="chat-msg" style={{ alignSelf: fromMember ? 'flex-start' : 'flex-end' }}>
                       <p>{m.content}</p>
-                      <span>{fromMember ? (selectedRoom.nickname ?? '회원') : '상담사'} · {formatClockTime(m.createdAt)}</span>
+                      <span>
+                        {fromMember ? (selectedRoom.nickname ?? '회원') : '상담사'} · {formatClockTime(m.createdAt)}
+                        {showReadStatus ? ` · ${m.isRead ? '읽음' : '읽지 않음'}` : ''}
+                      </span>
                     </div>
                   );
                 })}

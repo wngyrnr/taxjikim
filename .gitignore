@@ -162,7 +162,6 @@ workers
 /back/config/jwt-secret.properties
 
 # 테스트 소스는 로컬에서만 관리한다.
-/back/src/test/
 /ml/scripts/test_pdf_parser.py
 
 # 로컬 SQL 자료는 Git에 올리지 않는다.

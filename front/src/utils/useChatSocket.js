@@ -21,13 +21,18 @@ export const HEARTBEAT_TIMEOUT_MS = 10000;
  * onMessage(messageDto, roomClosed): 서버가 저장에 성공해 전달한 상대방 메시지. roomClosed가 true면
  *   상대가 방금 상담을 종료해서 남긴 안내 메시지라는 뜻이다 — 받는 쪽이 메시지를 붙인 뒤 방 상태도 반영해야 한다.
  * onError(code, message): 저장 실패 등 내가 보낸 메시지에 대한 오류 응답, 또는 재연결 실패 알림
+ * onRead(): 상대가 지금까지 내가 보낸 메시지를 읽었다는 신호. 어떤 메시지인지는 넘어오지 않으므로
+ *   받는 쪽이 "내가 보낸 메시지는 다 읽혔다"로 반영한다.
  */
-export function useChatSocket(roomId, { onMessage, onError } = {}) {
+export function useChatSocket(roomId, { onMessage, onError, onRead } = {}) {
   const [connected, setConnected] = useState(false);
   const socketRef = useRef(null);
   // 최신 콜백을 ref로 들고 있어, roomId가 같은 동안은 콜백이 바뀌어도 재연결하지 않는다.
-  const handlersRef = useRef({ onMessage, onError });
-  handlersRef.current = { onMessage, onError };
+  // 렌더 중에는 ref를 바꾸지 않고(oxlint react(refs)), 렌더가 끝난 뒤 effect에서 반영한다.
+  const handlersRef = useRef({ onMessage, onError, onRead });
+  useEffect(() => {
+    handlersRef.current = { onMessage, onError, onRead };
+  });
 
   useEffect(() => {
     if (!roomId) {
@@ -103,6 +108,7 @@ export function useChatSocket(roomId, { onMessage, onError } = {}) {
         }
         if (payload.type === 'MESSAGE') handlersRef.current.onMessage?.(payload.message, payload.roomClosed === true);
         else if (payload.type === 'ERROR') handlersRef.current.onError?.(payload.code, payload.message);
+        else if (payload.type === 'READ') handlersRef.current.onRead?.();
       };
     }
 

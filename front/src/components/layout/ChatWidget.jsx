@@ -20,13 +20,25 @@ export default function ChatWidget() {
   const endRef = useRef(null);
   // 아직 상담방이 없거나(첫 문의) 종료된 방이면 소켓을 연결하지 않으므로, 그 상태를 "끊김"으로 취급하지 않는다.
   const hasActiveRoom = Boolean(room) && room.status !== 'CLOSED';
-  const disconnected = hasActiveRoom && !connected;
+  // 소켓이 아직 한 번도 연결되지 않았으면 "최초 연결 중"이고, 한 번 연결된 뒤에 끊기면 "재연결 중"이다.
+  // 전자는 정상 과정이라 경고로 보일 필요가 없다 — 패널을 연 순간부터 핸드셰이크가 끝날 때까지 잠깐 뜨는
+  // 빨간 경고가 이 구분이 없어서 생겼다.
+  const [hasConnectedOnce, setHasConnectedOnce] = useState(false);
+  useEffect(() => {
+    if (connected) setHasConnectedOnce(true);
+    else if (!hasActiveRoom) setHasConnectedOnce(false);
+  }, [connected, hasActiveRoom]);
+  const notConnected = hasActiveRoom && !connected;
+  const connecting = notConnected && !hasConnectedOnce;
+  const disconnected = notConnected && hasConnectedOnce;
 
   const lastAt = messages[messages.length - 1]?.createdAt;
   // 상담사가 입장만 하고 아직 답장이 없을 때만 "기다리는 중" 문구를 보여준다.
   // room.status는 관리자가 입장해도 로컬에서 바로 갱신되지 않아 계속 WAITING으로 남을 수 있으므로,
   // 실제로 상담사가 보낸 메시지가 왔는지로 판단한다.
   const hasAdminReply = messages.some((m) => m.senderId !== user?.userId);
+  // 내가 보낸 메시지 중 가장 최근 것에만 읽음/읽지 않음을 보여준다(카카오톡처럼 매 메시지마다 보여주지 않는다).
+  const lastOwnMessageId = [...messages].reverse().find((m) => m.senderId === user?.userId)?.messageId;
 
   // 메시지가 도착하거나 패널을 열면 맨 아래로 스크롤한다 (읽음 처리는 useMemberChat이 담당한다)
   useEffect(() => {
@@ -39,7 +51,7 @@ export default function ChatWidget() {
   const send = async (e) => {
     e.preventDefault();
     if (!text.trim()) { toast('메시지를 입력하세요'); return; }
-    if (disconnected) { toast('연결이 끊어져 보낼 수 없습니다'); return; }
+    if (notConnected) { toast('연결이 끊어져 보낼 수 없습니다'); return; }
     const content = text;
     setText('');
     try {
@@ -75,6 +87,7 @@ export default function ChatWidget() {
             </div>
           ) : (
             <>
+              {connecting && <p className="chat-note">연결 중입니다…</p>}
               {disconnected && <p className="chat-warn" role="alert">연결이 끊어졌습니다. 다시 연결 중입니다…</p>}
               {error && <p className="chat-warn" role="alert">{error}</p>}
               <div className="chat-body">
@@ -83,10 +96,14 @@ export default function ChatWidget() {
                 {!loading && !room && <p className="chat-note">궁금한 점을 남겨 주세요.</p>}
                 {messages.map((m) => {
                   const fromAdmin = m.senderId !== user?.userId;
+                  const showReadStatus = !fromAdmin && m.messageId === lastOwnMessageId;
                   return (
                     <div key={m.messageId} className={`chat-msg ${fromAdmin ? 'admin' : 'member'}`}>
                       <p>{m.content}</p>
-                      <span>{fromAdmin ? '상담사 · ' : ''}{formatClockTime(m.createdAt)}</span>
+                      <span>
+                        {fromAdmin ? '상담사 · ' : ''}{formatClockTime(m.createdAt)}
+                        {showReadStatus ? ` · ${m.isRead ? '읽음' : '읽지 않음'}` : ''}
+                      </span>
                     </div>
                   );
                 })}
@@ -101,12 +118,12 @@ export default function ChatWidget() {
                   className="in"
                   aria-label="메시지 입력"
                   placeholder="메시지를 입력하세요"
-                  maxLength={500}
+                  maxLength={1000}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   disabled={room?.status === 'CLOSED'}
                 />
-                <Button type="submit" variant="primary" size="sm" disabled={disconnected || room?.status === 'CLOSED'}>보내기</Button>
+                <Button type="submit" variant="primary" size="sm" disabled={notConnected || room?.status === 'CLOSED'}>보내기</Button>
                 {hasActiveRoom && (
                   <Button variant="danger" size="sm" onClick={handleClose}>상담 종료</Button>
                 )}

@@ -14,7 +14,7 @@ import {
   closeMemberRoom,
   getAdminRooms,
   getAdminRoom,
-  getAdminRoomUnreadCount,
+  getAdminRoomUnreadCounts,
   getAdminWaitingCount,
   enterAdminRoom,
   closeAdminRoom,
@@ -101,6 +101,11 @@ function useRoomMessages({
     onMessage: (message, roomClosed) => {
       setMessages((prev) => [...prev, message]);
       if (roomClosed) onRoomClosed?.();
+    },
+    // 상대가 지금까지 내가 보낸 메시지를 읽었다는 신호. 어떤 메시지인지는 모르므로 내가 보낸 메시지를
+    // 전부 읽음으로 표시한다 — 화면에는 가장 최근 내 메시지에만 읽음/읽지 않음을 보여주므로 충분하다.
+    onRead: () => {
+      setMessages((prev) => prev.map((m) => (m.senderId === myUserId ? { ...m, isRead: true } : m)));
     },
     onError: (code, message) => {
       setError(message);
@@ -443,28 +448,22 @@ export function useAdminChat(myUserId) {
       .finally(() => setLoadingMore(false));
   }, [status, hasMore, loadingMore, nextCursor]);
 
-  // 진행 중 목록에서, 내가 담당 중인 방마다 안읽은 메시지 수를 확인해 새 메시지 배지로 보여준다.
+  // 진행 중 목록에서, 내가 담당 중인 방들의 안읽은 메시지 수를 새 메시지 배지로 보여준다.
+  // 방마다 따로 묻지 않고 한 번의 요청으로 전부 받아온다(방이 많아도 요청은 하나).
   const [unreadByRoom, setUnreadByRoom] = useState({});
   useEffect(() => {
-    if (status !== 'IN_PROGRESS') {
-      setUnreadByRoom({});
-      return;
-    }
-    const myRooms = rooms.filter((r) => r.adminId === myUserId);
-    if (!myRooms.length) {
+    if (status !== 'IN_PROGRESS' || !rooms.some((r) => r.adminId === myUserId)) {
       setUnreadByRoom({});
       return;
     }
     let active = true;
-    Promise.all(
-      myRooms.map((r) =>
-        getAdminRoomUnreadCount(r.roomId)
-          .then((result) => [r.roomId, result.data])
-          .catch(() => [r.roomId, 0])
-      )
-    ).then((pairs) => {
-      if (active) setUnreadByRoom(Object.fromEntries(pairs));
-    });
+    getAdminRoomUnreadCounts()
+      .then((result) => {
+        if (active) setUnreadByRoom(result.data ?? {});
+      })
+      .catch(() => {
+        if (active) setUnreadByRoom({});
+      });
     return () => {
       active = false;
     };
@@ -527,7 +526,9 @@ export function useAdminChat(myUserId) {
       setSelectedRoomState({ ...room, status: 'IN_PROGRESS' });
       updateParams({ status: 'IN_PROGRESS', roomId: room.roomId });
     } catch (cause) {
-      setNotice(cause.code === 'ROOM_ALREADY_CLAIMED' ? '이미 다른 관리자가 입장한 상담방입니다.' : cause.message);
+      // ROOM_ALREADY_CLAIMED는 다른 관리자의 입장뿐 아니라 회원의 취소 등 대기 상태가 아닌 경우도 포함한다.
+      // "다른 관리자가 입장"으로 단정하지 않고 서버가 준 메시지를 그대로 보여준다.
+      setNotice(cause.message);
       reloadList();
     }
   };
