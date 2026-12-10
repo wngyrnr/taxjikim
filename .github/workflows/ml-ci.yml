@@ -7,7 +7,7 @@ on:
       - '.github/workflows/ml-ci.yml'
   push:
     branches:
-      - main
+      - develop
     paths:
       - 'ml/**'
       - '.github/workflows/ml-ci.yml'

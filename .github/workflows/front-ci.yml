@@ -7,7 +7,7 @@ on:
       - '.github/workflows/front-ci.yml'
   push:
     branches:
-      - main
+      - develop
     paths:
       - 'front/**'
       - '.github/workflows/front-ci.yml'

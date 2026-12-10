@@ -7,7 +7,7 @@ on:
       - '.github/workflows/back-ci.yml'
   push:
     branches:
-      - main
+      - develop
     paths:
       - 'back/**'
       - '.github/workflows/back-ci.yml'
