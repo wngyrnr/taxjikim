@@ -36,4 +36,7 @@ public interface NotificationService {
 
     // 신고 처리 결과(삭제/반려)를 신고자에게 알린다. postId는 알림 클릭 시 이동할 게시글(댓글이면 소속 게시글) ID다.
     void notifyReportResolved(Long reporterId, Long postId, String postTitle, String targetType, String result);
+
+    // 회원이 새 상담방을 생성했을 때 활성 상태인 관리자 전원에게 알림 발송
+    void notifyNewChatRoom(Long roomId);
 }

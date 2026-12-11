@@ -36,9 +36,17 @@ public interface NotificationMapper {
     // 활성 상태인 ADMIN role 전체의 USER_ID 조회 (작성자 본인은 제외)
     List<Long> findAdminUserIds(@Param("excludeUserId") Long excludeUserId);
 
+    // 활성 상태인 ADMIN role 전체의 USER_ID 조회 (제외 대상 없음). 새 상담방은 작성자가 회원이라
+    // 관리자 중 제외할 사람이 없어, excludeUserId를 받는 findAdminUserIds를 재사용하지 않는다.
+    List<Long> findAllAdminUserIds();
+
     // QNA 글 등록 알림 생성 (수신자: ADMIN role 전체)
     int insertQnaPostNotifications(@Param("userIds") List<Long> userIds, @Param("targetId") Long targetId,
                                     @Param("title") String title, @Param("message") String message);
+
+    // 새 상담방 생성 알림 생성 (수신자: ADMIN role 전체)
+    int insertChatRoomNotifications(@Param("userIds") List<Long> userIds, @Param("targetId") Long targetId,
+                                     @Param("message") String message);
 
     // 신고 처리 결과 알림 1건 생성 (수신자: 신고자)
     int insertReportResultNotification(@Param("userId") Long userId, @Param("targetId") Long targetId,

@@ -11,6 +11,7 @@ import com.kh.back.chat.event.ChatRoomClosedEvent;
 import com.kh.back.chat.mapper.ChatMapper;
 import com.kh.back.common.exception.ApiException;
 import com.kh.back.common.sse.SseEmitterRegistry;
+import com.kh.back.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
@@ -32,6 +33,7 @@ public class ChatServiceImpl implements ChatService {
     private final ChatMapper chatMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final SseEmitterRegistry sseEmitterRegistry;
+    private final NotificationService notificationService;
 
     private static final Set<String> VALID_ROOM_STATUSES = Set.of("WAITING", "IN_PROGRESS", "CLOSED");
     // 알림과 같은 SSE 연결(userId 기준)을 재사용한다. payload는 신호 역할만 하고, 받은 쪽이 기존 조회 API로 다시 가져온다.
@@ -58,8 +60,11 @@ public class ChatServiceImpl implements ChatService {
             // CHAT_ROOMS.OPEN_USER_ID 유니크 제약(유저당 열린 방 1개)이 막아준 것이므로, 그 방을 그대로 반환한다.
             // 일반 조회(findOpenRoomByUserId)로는 REPEATABLE READ 스냅샷 때문에 상대가 방금 커밋한 방이
             // 안 보일 수 있어, FOR UPDATE로 최신 커밋 데이터를 다시 읽는다.
+            // 그 방은 먼저 들어온 요청 쪽에서 이미 생성 알림을 보냈으므로 여기서 다시 보내지 않는다.
             return chatMapper.findOpenRoomByUserIdForUpdate(userId);
         }
+        // 재사용이 아니라 실제로 새로 만들어진 방일 때만 관리자에게 알린다.
+        notificationService.notifyNewChatRoom(newRoom.getRoomId());
         return newRoom;
     }
 
