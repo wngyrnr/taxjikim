@@ -31,7 +31,7 @@ function formatNotificationTime(value) {
 }
 
 // 서버 알림을 화면이 쓰는 모양으로 바꾼다.
-// targetType이 POST면 게시글 상세로, CHAT_ROOM이면 어드민 상담 목록으로 보낸다(방 단위 딥링크는 아직 없음).
+// targetType이 POST면 게시글 상세로, CHAT_ROOM이면 어드민 상담 화면에서 그 방으로 바로 들어간다.
 // 목록에는 항상 미읽음 알림만 내려오므로 읽음 여부는 따로 담지 않는다.
 function toNotificationItem(n) {
   return {
@@ -39,7 +39,7 @@ function toNotificationItem(n) {
     title: n.title,
     desc: n.type === 'NOTICE' ? '새 공지가 올라왔습니다' : n.message,
     createdAt: formatNotificationTime(n.createdAt),
-    to: n.targetType === 'CHAT_ROOM' ? ROUTES.adminChats : ROUTES.postDetail(n.targetId),
+    to: n.targetType === 'CHAT_ROOM' ? ROUTES.adminChatRoom(n.targetId) : ROUTES.postDetail(n.targetId),
   };
 }
 

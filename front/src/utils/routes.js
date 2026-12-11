@@ -19,6 +19,7 @@ export const ROUTES = {
   adminReports: '/admin/reports',
   adminInquiries: '/admin/inquiries',
   adminChats: '/admin/chats',
+  adminChatRoom: (roomId) => `/admin/chats?roomId=${roomId}`,
   chatbot: '/chatbot',
 };
 
