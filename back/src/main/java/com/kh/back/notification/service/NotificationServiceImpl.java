@@ -30,6 +30,7 @@ public class NotificationServiceImpl implements NotificationService {
     private static final int DEFAULT_PAGE_SIZE = 10; // size 파라미터가 없을 때 기본 페이지 크기
     private static final int MAX_PAGE_SIZE = 50; // 클라이언트가 요청할 수 있는 최대 페이지 크기
     private static final String NOTIFICATION_EVENT = "notification"; // SSE 이벤트명. payload는 신호 역할만 하고, 실제 데이터는 프론트가 기존 조회 API로 다시 가져온다.
+    private static final String NEW_CHAT_ROOM_MESSAGE = "새로운 상담 요청이 있습니다."; // 새 상담방 알림 메시지. 누가 요청했는지는 관리자가 상담 목록에서 직접 확인한다.
 
     @Override
     public SseEmitter subscribe(Long userId) {
@@ -144,6 +145,21 @@ public class NotificationServiceImpl implements NotificationService {
         notificationMapper.insertReportResultNotification(reporterId, postId, safeTitle, message);
         // 신고자 한 명에게만 보낸다. 커밋 후 push(이유는 broadcastNoticePost 주석 참고).
         pushAfterCommit(() -> sseEmitterRegistry.send(reporterId, NOTIFICATION_EVENT, Map.of("type", "REPORT_RESULT")));
+    }
+
+    @Override
+    @Transactional
+    public void notifyNewChatRoom(Long roomId) {
+        List<Long> adminIds = notificationMapper.findAllAdminUserIds();
+        // 관리자 계정이 없으면(로컬/테스트 환경) 알림을 보내지 않는다.
+        if (adminIds.isEmpty()) {
+            return;
+        }
+        // 글 제목 같은 요약 정보가 없어 닉네임 없이 공지만 보낸다. 관리자가 알림을 눌러 상담 목록에서 직접 확인한다.
+        notificationMapper.insertChatRoomNotifications(adminIds, roomId, NEW_CHAT_ROOM_MESSAGE);
+        // 관리자 전원에게 보낸다. 커밋 후 push(이유는 broadcastNoticePost 주석 참고).
+        pushAfterCommit(() -> adminIds.forEach(adminId ->
+                sseEmitterRegistry.send(adminId, NOTIFICATION_EVENT, Map.of("type", "CHAT_NEW_ROOM"))));
     }
 
     // NOTIFICATIONS.TITLE(VARCHAR(100)) 길이 제한. POSTS.TITLE은 255자까지 허용돼서,
