@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "jq -r \".tool_input.file_path // empty\" 2>/dev/null | { read -r f; if [ -n \"$f\" ]; then dir=$(dirname \"$f\"); branch=$(git -C \"$dir\" branch --show-current 2>/dev/null); if [ \"$branch\" = \"develop\" ] || [ \"$branch\" = \"main\" ]; then printf '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"현재 브랜치가 %s 입니다. docs/git-rule.md 기준 먼저 주제 브랜치를 만드세요. 정말 사소한 변경이면 이 요청을 승인해 진행하세요.\"}}' \"$branch\"; fi; fi; }"
+            "command": "jq -r \".tool_input.file_path // empty\" 2>/dev/null | { read -r f; if [ -n \"$f\" ]; then dir=$(dirname \"$f\"); toplevel=$(git -C \"$dir\" rev-parse --show-toplevel 2>/dev/null); if [ \"$toplevel\" = \"/Users/juhyogug/Documents/Document_MacBookPro/taxjikim\" ]; then branch=$(git -C \"$dir\" branch --show-current 2>/dev/null); if [ \"$branch\" = \"develop\" ] || [ \"$branch\" = \"main\" ]; then printf '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\",\"permissionDecisionReason\":\"현재 브랜치가 %s 입니다. docs/git-rule.md 기준 먼저 주제 브랜치를 만드세요. 정말 사소한 변경이면 승인해서 진행하세요.\"}}' \"$branch\"; fi; fi; fi; }"
           }
         ]
       }
