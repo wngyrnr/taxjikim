@@ -144,6 +144,11 @@ export default function AdminChatsPage() {
               </div>
               {selectedRoom.status === 'CLOSED' ? (
                 <p className="small muted" style={{ marginTop: 8 }}>종료된 상담에는 메시지를 보낼 수 없습니다.</p>
+              ) : selectedRoom.status === 'WAITING' ? (
+                <div style={{ marginTop: 8 }}>
+                  <p className="small muted" style={{ marginBottom: 6 }}>아직 입장하지 않은 대기 상담입니다. 입장해야 답변할 수 있습니다.</p>
+                  <Button size="sm" variant="primary" onClick={() => handleOpen(selectedRoom)}>입장</Button>
+                </div>
               ) : (
                 <form className="chat-form" style={{ padding: '10px 0 0', border: 0 }} onSubmit={handleSend}>
                   <input className="in" aria-label="답변 입력" placeholder="답변을 입력하세요" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />

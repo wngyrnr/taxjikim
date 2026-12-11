@@ -378,7 +378,9 @@ export function useAdminChat(myUserId) {
   const [nextCursor, setNextCursor] = useState(null);
   const [loadingMore, setLoadingMore] = useState(false);
 
-  // 새로고침 직후 URL에 roomId가 있으면 현재 목록 탭과 무관하게 그 방을 바로 복원한다.
+  // URL에 roomId가 있으면 현재 목록 탭과 무관하게 그 방을 바로 복원한다.
+  // 새로고침 직후 복원뿐 아니라, 알림을 눌러 특정 방으로 바로 들어오는 딥링크에도 쓰인다.
+  // 대기(WAITING) 방이면 입장(담당 배정)하지 않고 미리보기만 한다 — 입장은 "입장" 버튼으로 따로 한다.
   useEffect(() => {
     if (!roomIdParam) return;
     let active = true;
@@ -508,9 +510,12 @@ export function useAdminChat(myUserId) {
     checkRoomClosed: checkRoomClosedOnReconnect,
   });
 
-  // 종료된 방을 선택했을 때는 실시간 연결 없이 지난 메시지만 한 번 불러온다.
+  // 종료된 방이나, 아직 아무도 입장하지 않은 대기방(알림 클릭으로 들어온 경우)은
+  // 실시간 연결·담당 배정 없이 지난 메시지만 한 번 불러온다. 입장은 "입장" 버튼으로 따로 한다.
   useEffect(() => {
-    if (selectedRoomId && selectedRoom?.status === 'CLOSED') reloadMessages();
+    if (selectedRoomId && (selectedRoom?.status === 'CLOSED' || selectedRoom?.status === 'WAITING')) {
+      reloadMessages();
+    }
   }, [selectedRoomId, selectedRoom?.status, reloadMessages]);
 
   // 대기 방 입장: 성공하면 진행중으로 선택하고 탭도 옮긴다. 이미 다른 관리자가 입장했으면 안내만 띄운다.
