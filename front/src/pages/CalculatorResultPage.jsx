@@ -21,11 +21,14 @@ export default function CalcResultPage() {
   const navigate = useNavigate();
   const taxInputId = Number(searchParams.get('taxInputId'));
   const validTaxInputId = Number.isSafeInteger(taxInputId) && taxInputId > 0;
+  const accessToken = searchParams.get('accessToken');
   const savedResult = searchParams.get('saved') === 'true';
   const { calculated, taxInputIdsByYear } = useTax();
   const { loggedIn, authStatus } = useAuth();
   // 비회원은 현재 작업 메모리에 저장된 분석번호만 열 수 있으며 새로고침 후에는 다시 입력한다.
-  const guestAccessBlocked = !savedResult && !loggedIn && !Object.values(taxInputIdsByYear ?? {}).includes(taxInputId);
+  // URL의 accessToken은 서버가 실제 소유권을 검증하므로, 여기서는 "같은 작업 흐름에서 왔는지"만 가볍게 확인한다.
+  const guestAccessBlocked =
+    !savedResult && !loggedIn && !accessToken && !Object.values(taxInputIdsByYear ?? {}).includes(taxInputId);
   const [result, setResult] = useState(savedResult ? null : state?.taxResult ?? null);
   const breakdown = result?.breakdown;
   const [isLoading, setIsLoading] = useState(savedResult || !state?.taxResult);
@@ -56,7 +59,7 @@ export default function CalcResultPage() {
         // 저장 결과는 DB의 JSON을 그대로 사용하고, 새 분석일 때만 계산 API를 호출한다.
         const response = savedResult
           ? await getSavedTaxResult(taxInputId, { signal: controller.signal })
-          : await getTaxCalculationResult(taxInputId, { signal: controller.signal });
+          : await getTaxCalculationResult(taxInputId, { signal: controller.signal, accessToken });
         if (!cancelled) setResult(response.data);
       } catch (error) {
         // 소유자가 아닌 저장 결과 URL은 결과를 표시하지 않고 마이페이지로 보낸다.
@@ -72,7 +75,7 @@ export default function CalcResultPage() {
       cancelled = true;
       controller.abort();
     };
-  }, [calculated, savedResult, taxInputId, validTaxInputId, state, navigate, toast, authStatus, guestAccessBlocked]);
+  }, [calculated, savedResult, taxInputId, accessToken, validTaxInputId, state, navigate, toast, authStatus, guestAccessBlocked]);
   // 페이지의 결과 전체를 저장하며 브라우저의 요약 기록으로 대체하지 않는다.
   const handleSaveResult = useCallback(async (moveToSimulation = false) => {
     if (isSaving) return;
