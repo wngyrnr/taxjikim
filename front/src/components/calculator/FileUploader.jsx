@@ -115,7 +115,7 @@ function bindPdfRow(row, saved) {
 }
 
 // 저장 성공 응답의 거래번호를 임시 거래에 연결한다.
-function commitPdfGroup(key, { taxYear, taxInputId, rows: savedRows, bindings }) {
+function commitPdfGroup(key, { taxYear, taxInputId, accessToken, rows: savedRows, bindings }) {
   const savedById = new Map(
     bindings.filter((binding) => binding.source === 'file').map((binding) => [binding.rowId, binding.saved])
   );
@@ -135,6 +135,7 @@ function commitPdfGroup(key, { taxYear, taxInputId, rows: savedRows, bindings })
           {
             taxYear,
             taxInputId,
+            accessToken,
             rows: savedRows,
           },
         ],
@@ -165,10 +166,14 @@ function publishPdfRows(key, saveError = null) {
 
   useTaxStore.setState((current) => {
     const idsByYear = { ...(current.taxInputIdsByYear ?? {}) };
+    const tokensById = { ...(current.taxAccessTokensById ?? {}) };
     const groupIds = new Set(savedGroups.map((group) => group.taxInputId));
 
     for (const group of savedGroups) {
       idsByYear[group.taxYear] = group.taxInputId;
+      if (group.accessToken) {
+        tokensById[group.taxInputId] = group.accessToken;
+      }
     }
 
     return {
@@ -186,6 +191,7 @@ function publishPdfRows(key, saveError = null) {
           : file
       ),
       taxInputIdsByYear: idsByYear,
+      taxAccessTokensById: tokensById,
       taxSavedSnapshots: [
         ...(current.taxSavedSnapshots ?? []).filter((snapshot) => !groupIds.has(snapshot.taxInputId)),
         ...savedGroups,

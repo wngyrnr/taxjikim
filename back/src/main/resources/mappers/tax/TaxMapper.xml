@@ -78,6 +78,7 @@
     </select>
 
     <!-- 거래 합계와 별도로 입력한 계산 조건을 같은 분석번호로 조회한다. -->
+    <!-- 회원 분석은 소유자가 일치할 때만, 비회원 분석은 접근 토큰이 일치할 때만 조회한다. -->
     <select id="findCalculationInput" resultType="com.kh.back.tax.dto.TaxCalculationInputDto">
         SELECT TAX_YEAR AS taxYear,
                BUSINESS_REGISTERED AS businessRegistered,
@@ -86,7 +87,10 @@
                GENERAL_DONATION_AMOUNT AS generalDonationAmount
         FROM tax_inputs
         WHERE TAX_INPUT_ID = #{taxInputId}
-          AND (USER_ID = #{userId} OR USER_ID IS NULL)
+          AND (
+              (USER_ID IS NOT NULL AND USER_ID = #{userId})
+              OR (USER_ID IS NULL AND ACCESS_TOKEN = #{accessToken})
+          )
     </select>
 
     <!-- 수입·지출을 포함한 전체 자료 기간을 한 번에 조회한다. -->

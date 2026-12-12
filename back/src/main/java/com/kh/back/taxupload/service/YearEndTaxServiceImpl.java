@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -61,7 +62,9 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
         if (createAnalysis) {
             // 새 분석의 소유자는 서버의 인증 정보에서 결정한다.
             Long ownerId = principal == null ? null : principal.getUserId();
-            input = normalizeInput(request.getInput(), null, ownerId);
+            // 비회원 분석만 접근 토큰을 발급한다. 회원 분석은 로그인 자체가 소유권 증명이라 필요 없다.
+            String accessToken = ownerId == null ? UUID.randomUUID().toString() : null;
+            input = normalizeInput(request.getInput(), null, ownerId, accessToken);
             taxValidator.validateInput(input);
 
             input.setSaveStatus("TEMP");
@@ -69,7 +72,7 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
             taxInputId = input.getTaxInputId();
         } else {
             // 기존 분석에 거래를 저장하기 전에 접근 권한을 확인하고 분석을 잠근다.
-            input = requireInput(principal, taxInputId, true);
+            input = requireInput(principal, taxInputId, request.getAccessToken(), true);
         }
 
         List<TaxTransactionDto> savedRows = List.of();
@@ -165,11 +168,12 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
         taxValidator.validateMatchingTaxInputId(taxInputId, request.getTaxInputId());
 
         // 기본정보와 카테고리가 같은 분석을 기준으로 수정되도록 먼저 잠근다.
-        TaxInputRequest existingInput = requireInput(principal, taxInputId, true);
+        TaxInputRequest existingInput = requireInput(principal, taxInputId, request.getAccessToken(), true);
         TaxInputRequest updatedInput = existingInput;
 
         if (updateProfile) {
-            updatedInput = normalizeInput(input, taxInputId, existingInput.getUserId());
+            // 접근 토큰은 발급 시점에 고정되며 수정으로 바뀌지 않는다.
+            updatedInput = normalizeInput(input, taxInputId, existingInput.getUserId(), existingInput.getAccessToken());
             taxValidator.validateInput(updatedInput);
 
             updatedInput.setSaveStatus(existingInput.getSaveStatus());
@@ -205,7 +209,7 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
         taxValidator.validateDeleteTargets(deleteAll, transactionId, requestedIds);
 
         // 삭제 전에 분석 접근 권한을 확인하고 분석을 잠근다.
-        requireInput(principal, taxInputId, true);
+        requireInput(principal, taxInputId, request.getAccessToken(), true);
 
         if (deleteAll) {
             int deleted = taxMapper.deleteInput(taxInputId);
@@ -254,10 +258,11 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
     public PdfParseResponseDto parse(
             CustomUserDetails principal,
             Long taxInputId,
+            String accessToken,
             MultipartFile file
     ) throws IOException {
         if (taxInputId != null) {
-            requireInput(principal, taxInputId, false);
+            requireInput(principal, taxInputId, accessToken, false);
         }
 
         try {
@@ -427,14 +432,16 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
     private TaxInputRequest normalizeInput(
             TaxInputRequest source,
             Long taxInputId,
-            Long ownerId
+            Long ownerId,
+            String accessToken
     ) {
         taxValidator.validateInputPresent(source);
 
-        // 분석번호와 소유자는 서버가 확인한 값으로 설정한다.
+        // 분석번호·소유자·접근 토큰은 서버가 확인하거나 발급한 값으로 설정한다.
         return TaxInputRequest.builder()
                 .taxInputId(taxInputId)
                 .userId(ownerId)
+                .accessToken(accessToken)
                 .taxYear(source.getTaxYear())
                 .businessRegistered(source.getBusinessRegistered())
                 .dependentCount(
@@ -454,7 +461,7 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
                 .build();
     }
 
-    private TaxInputRequest requireInput(CustomUserDetails principal, Long taxInputId, boolean lock) {
+    private TaxInputRequest requireInput(CustomUserDetails principal, Long taxInputId, String accessToken, boolean lock) {
         taxValidator.validateId(taxInputId, "taxInputId");
 
         TaxInputRequest input = lock
@@ -469,13 +476,18 @@ public class YearEndTaxServiceImpl implements YearEndTaxService {
             );
         }
 
-        // 비회원 분석은 소유자가 없고, 회원 분석은 소유자나 관리자에게 허용한다.
+        // 비회원 분석은 발급된 접근 토큰이 일치해야 하고, 회원 분석은 소유자나 관리자에게 허용한다.
         Long ownerId = input.getUserId();
-        if (ownerId == null || (principal != null && (
+        boolean guestAccessAllowed = ownerId == null
+                && accessToken != null
+                && accessToken.equals(input.getAccessToken());
+        boolean memberAccessAllowed = ownerId != null && principal != null && (
                 Objects.equals(ownerId, principal.getUserId())
                 || principal.getAuthorities().stream()
                         .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()))
-        ))) {
+        );
+
+        if (guestAccessAllowed || memberAccessAllowed) {
             return input;
         }
 

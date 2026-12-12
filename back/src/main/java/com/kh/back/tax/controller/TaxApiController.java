@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -60,8 +61,10 @@ public class TaxApiController {
 
     // 결과 페이지에 필요한 산출 근거·월별 금액·사업자등록 여부를 함께 반환한다.
     @GetMapping("/{taxInputId}/calculation-result")
-    public ApiResponse<TaxCalculationResultDto> getCalculationResult(@AuthenticationPrincipal CustomUserDetails principal, @PathVariable("taxInputId") Long taxInputId) {
-        return ApiResponse.ok(taxService.getCalculationResult(taxInputId, principal == null ? null : principal.getUserId()));
+    public ApiResponse<TaxCalculationResultDto> getCalculationResult(@AuthenticationPrincipal CustomUserDetails principal,
+                                                                      @PathVariable("taxInputId") Long taxInputId,
+                                                                      @RequestParam(required = false) String accessToken) {
+        return ApiResponse.ok(taxService.getCalculationResult(taxInputId, principal == null ? null : principal.getUserId(), accessToken));
     }
 
 }

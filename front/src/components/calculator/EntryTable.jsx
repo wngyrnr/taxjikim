@@ -488,17 +488,20 @@ export function EntryTable() {
     }
   }
 
-  function rememberCreatedInput({ taxYear, taxInputId }) {
+  function rememberCreatedInput({ taxYear, taxInputId, accessToken }) {
     useTaxStore.setState((current) => ({
       taxPendingInputIdsByYear: {
         ...(current.taxPendingInputIdsByYear ?? {}),
         [taxYear]: taxInputId,
       },
+      taxAccessTokensById: accessToken
+        ? { ...(current.taxAccessTokensById ?? {}), [taxInputId]: accessToken }
+        : current.taxAccessTokensById,
     }));
   }
 
   // 최초 저장 응답의 분석번호와 거래번호를 화면 거래에 연결한다.
-  function commitSavedGroup({ taxYear, taxInputId, rows: storedRows, bindings }) {
+  function commitSavedGroup({ taxYear, taxInputId, accessToken, rows: storedRows, bindings }) {
     const savedByKey = new Map(bindings.map((binding) => [`${binding.source}:${binding.rowId}`, binding.saved]));
 
     function applySaved(items, source) {
@@ -537,6 +540,9 @@ export function EntryTable() {
           ...(current.taxInputIdsByYear ?? {}),
           [taxYear]: taxInputId,
         },
+        taxAccessTokensById: accessToken
+          ? { ...(current.taxAccessTokensById ?? {}), [taxInputId]: accessToken }
+          : current.taxAccessTokensById,
         taxPendingInputIdsByYear: pending,
         taxSavedSnapshots: [
           ...(current.taxSavedSnapshots ?? []).filter((snapshot) => snapshot.taxInputId !== taxInputId),

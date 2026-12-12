@@ -17,7 +17,13 @@ export default function CalcInputPage() {
         <EntryForm />
         <EntryTable />
       </div>
-      <SummaryRail onCalculate={(taxInputId) => navigate(`${ROUTES.calcLoading}?taxInputId=${taxInputId}`)} />
+      <SummaryRail
+        onCalculate={(taxInputId, accessToken) =>
+          navigate(
+            `${ROUTES.calcLoading}?taxInputId=${taxInputId}${accessToken ? `&accessToken=${accessToken}` : ''}`
+          )
+        }
+      />
     </div>
   );
 }

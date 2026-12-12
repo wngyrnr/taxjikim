@@ -32,6 +32,7 @@ public interface YearEndTaxService {
     PdfParseResponseDto parse(
             CustomUserDetails principal,
             Long taxInputId,
+            String accessToken,
             MultipartFile file
     ) throws IOException;
 }

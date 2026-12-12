@@ -115,8 +115,13 @@ function normalizeTaxInput(input) {
 }
 
 // 산출 근거와 월별 금액을 결과 페이지에서 한 번에 조회한다.
-export async function getTaxCalculationResult(taxInputId, { signal } = {}) {
-  return request({ url: `${inputPath(taxInputId)}/calculation-result`, method: 'GET', signal });
+export async function getTaxCalculationResult(taxInputId, { signal, accessToken } = {}) {
+  return request({
+    url: `${inputPath(taxInputId)}/calculation-result`,
+    method: 'GET',
+    params: accessToken ? { accessToken } : undefined,
+    signal,
+  });
 }
 
 function inputPath(taxInputId) {
@@ -196,13 +201,18 @@ export async function getTaxResult(taxInputId) {
 // input만 보내면 새 분석을 생성한다.
 // taxInputId와 transactions를 보내면 기존 분석에 거래를 저장한다.
 // input과 transactions를 보내면 새 분석과 거래를 함께 저장한다.
-export async function saveTaxData({ input, taxInputId, transactions, expectedTransactionCount } = {}) {
+export async function saveTaxData({ input, taxInputId, accessToken, transactions, expectedTransactionCount } = {}) {
   const data = {};
 
   if (taxInputId == null) {
     data.input = normalizeTaxInput(input);
   } else {
     data.taxInputId = taxInputId;
+
+    // 비회원 분석에 접근 토큰이 있으면 함께 보낸다. 회원 분석은 로그인 자체가 소유권 증명이라 없어도 된다.
+    if (accessToken) {
+      data.accessToken = accessToken;
+    }
 
     if (input != null) {
       throw new Error('기존 분석의 기본정보는 수정 API를 이용해주세요.');
@@ -245,13 +255,14 @@ export async function createTaxInput(input) {
 }
 
 // 기존 화면에서 사용하는 거래 저장 함수 이름과 응답 형식을 유지한다.
-export async function saveTransactions(taxInputId, rows, expectedTransactionCount) {
+export async function saveTransactions(taxInputId, rows, expectedTransactionCount, accessToken) {
   if (!Array.isArray(rows)) {
     throw new Error('저장할 거래 목록이 필요합니다.');
   }
 
   const result = await saveTaxData({
     taxInputId,
+    accessToken,
     transactions: rows,
     expectedTransactionCount,
   });
@@ -263,7 +274,7 @@ export async function saveTransactions(taxInputId, rows, expectedTransactionCoun
 }
 
 // 기본정보와 카테고리를 하나의 수정 API로 전달한다.
-export async function updateTaxData(taxInputId, { input, changes } = {}) {
+export async function updateTaxData(taxInputId, { input, changes, accessToken } = {}) {
   const url = `${inputPath(taxInputId)}/update`;
   const hasInput = input != null;
   const hasCategoryChange = Array.isArray(changes) && changes.length > 0;
@@ -273,6 +284,10 @@ export async function updateTaxData(taxInputId, { input, changes } = {}) {
   }
 
   const data = {};
+
+  if (accessToken) {
+    data.accessToken = accessToken;
+  }
 
   if (hasInput) {
     data.input = normalizeTaxInput(input);
@@ -292,12 +307,12 @@ export async function updateTaxData(taxInputId, { input, changes } = {}) {
   });
 }
 
-export async function updateTaxInput(taxInputId, input) {
-  return updateTaxData(taxInputId, { input });
+export async function updateTaxInput(taxInputId, input, accessToken) {
+  return updateTaxData(taxInputId, { input, accessToken });
 }
 
 // 분석 전체 삭제와 거래 한 건 삭제를 하나의 API로 전달한다.
-export async function deleteTaxData(taxInputId, { deleteAll = false, transactionId = null } = {}) {
+export async function deleteTaxData(taxInputId, { deleteAll = false, transactionId = null, accessToken } = {}) {
   const url = `${inputPath(taxInputId)}/delete`;
 
   if (typeof deleteAll !== 'boolean') {
@@ -309,6 +324,10 @@ export async function deleteTaxData(taxInputId, { deleteAll = false, transaction
   }
 
   const data = {};
+
+  if (accessToken) {
+    data.accessToken = accessToken;
+  }
 
   if (!deleteAll) {
     data.transactionId = transactionId;
@@ -324,16 +343,16 @@ export async function deleteTaxData(taxInputId, { deleteAll = false, transaction
   return result;
 }
 
-export async function deleteTaxInput(taxInputId) {
-  return deleteTaxData(taxInputId, { deleteAll: true });
+export async function deleteTaxInput(taxInputId, accessToken) {
+  return deleteTaxData(taxInputId, { deleteAll: true, accessToken });
 }
 
-export async function deleteTransaction(taxInputId, transactionId) {
-  return deleteTaxData(taxInputId, { transactionId });
+export async function deleteTransaction(taxInputId, transactionId, accessToken) {
+  return deleteTaxData(taxInputId, { transactionId, accessToken });
 }
 
 // 분석한 거래의 최초 저장은 별도 저장 API에서 수행한다.
-export async function parsePdf(file, { signal, taxInputId = null } = {}) {
+export async function parsePdf(file, { signal, taxInputId = null, accessToken = null } = {}) {
   if (!file) {
     throw new Error('PDF 파일을 선택해주세요.');
   }
@@ -343,6 +362,10 @@ export async function parsePdf(file, { signal, taxInputId = null } = {}) {
 
   if (taxInputId !== null) {
     formData.append('taxInputId', String(taxInputId));
+  }
+
+  if (accessToken !== null) {
+    formData.append('accessToken', accessToken);
   }
 
   return request({
@@ -578,6 +601,9 @@ export async function saveTaxReview(proposed, { originalState, onOperationSucces
   try {
     for (const operation of operations) {
       if (operation.persisted) {
+        // 비회원 분석은 생성 시 발급된 접근 토큰이 있어야 수정·삭제할 수 있다.
+        const accessToken = originalState.taxAccessTokensById?.[operation.taxInputId] ?? null;
+
         if (operation.type === 'delete') {
           const group = deletionsByInput.get(operation.taxInputId);
           if (!group) continue;
@@ -586,6 +612,7 @@ export async function saveTaxReview(proposed, { originalState, onOperationSucces
             url: `${inputPath(operation.taxInputId)}/delete`,
             method: 'POST',
             data: {
+              accessToken: accessToken ?? undefined,
               transactionIds: group.map((item) => item.transactionId),
             },
           });
@@ -602,7 +629,7 @@ export async function saveTaxReview(proposed, { originalState, onOperationSucces
           const group = updatesByInput.get(operation.taxInputId);
           if (!group) continue;
 
-          await updateTaxData(operation.taxInputId, { changes: group });
+          await updateTaxData(operation.taxInputId, { changes: group, accessToken });
           updatesByInput.delete(operation.taxInputId);
           completedOperations.push(...group);
 
@@ -633,7 +660,7 @@ export async function saveTaxReview(proposed, { originalState, onOperationSucces
 }
 
 // 정상 응답과 조회로 확인한 응답에 같은 거래 연결 규칙을 적용한다.
-function bindSavedTaxGroup(taxYear, taxInputId, entries, savedRows, previousRows = []) {
+function bindSavedTaxGroup(taxYear, taxInputId, entries, savedRows, previousRows = [], accessToken = null) {
   if (!Number.isSafeInteger(taxInputId) || taxInputId <= 0) {
     throw new Error('저장 결과의 분석번호가 올바르지 않습니다.');
   }
@@ -683,6 +710,7 @@ function bindSavedTaxGroup(taxYear, taxInputId, entries, savedRows, previousRows
   return {
     taxYear,
     taxInputId,
+    accessToken,
     rows: [...previousRows, ...savedRows],
     bindings,
   };
@@ -784,6 +812,8 @@ export async function saveInitialTaxRows(
   for (const [year, entries] of groups) {
     // 같은 화면에서 같은 연도에 이미 만든 분석번호를 재사용한다.
     let taxInputId = state.taxInputIdsByYear?.[year] ?? state.taxPendingInputIdsByYear?.[year] ?? null;
+    // 비회원 분석은 이 토큰이 있어야 같은 분석에 계속 접근·저장할 수 있다.
+    let accessToken = taxInputId == null ? null : (state.taxAccessTokensById?.[taxInputId] ?? null);
 
     const previousRows =
       (state.taxSavedSnapshots ?? []).find((snapshot) => snapshot.taxInputId === taxInputId)?.rows ?? [];
@@ -795,11 +825,13 @@ export async function saveInitialTaxRows(
       const response = await saveTaxData({
         input: taxInputId == null ? { ...profile, taxYear: year, saveStatus: 'TEMP' } : undefined,
         taxInputId,
+        accessToken,
         transactions,
         expectedTransactionCount: previousRows.length,
       });
 
       taxInputId = response?.data?.input?.taxInputId;
+      accessToken = response?.data?.input?.accessToken ?? accessToken;
       savedRows = response?.data?.transactions;
     } else {
       if (taxInputId == null) {
@@ -810,14 +842,15 @@ export async function saveInitialTaxRows(
         });
 
         taxInputId = response?.data?.taxInputId;
-        await onInputCreated({ taxYear: year, taxInputId });
+        accessToken = response?.data?.accessToken ?? null;
+        await onInputCreated({ taxYear: year, taxInputId, accessToken });
       }
 
-      const response = await saveTransactions(taxInputId, transactions, previousRows.length);
+      const response = await saveTransactions(taxInputId, transactions, previousRows.length, accessToken);
       savedRows = response?.data;
     }
 
-    await onGroupSaved(bindSavedTaxGroup(year, taxInputId, entries, savedRows, previousRows));
+    await onGroupSaved(bindSavedTaxGroup(year, taxInputId, entries, savedRows, previousRows, accessToken));
     savedCount += savedRows.length;
   }
 

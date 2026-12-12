@@ -129,13 +129,18 @@ export function SummaryRail({ onCalculate }) {
     try {
       const savedAnalysis = (initial.taxSavedSnapshots ?? []).find((snapshot) => snapshot.taxInputId === taxInputId);
       const taxYear = savedAnalysis?.taxYear ?? Number(dateText(savedScreenRows[0].date).slice(0, 4));
+      const accessToken = initial.taxAccessTokensById?.[taxInputId] ?? null;
 
       // 저장한 임시 분석에 현재 기본정보를 반영한 뒤 결과 화면으로 이동한다.
-      await updateTaxInput(taxInputId, {
-        ...desiredProfile,
-        taxYear,
-        saveStatus: 'TEMP',
-      });
+      await updateTaxInput(
+        taxInputId,
+        {
+          ...desiredProfile,
+          taxYear,
+          saveStatus: 'TEMP',
+        },
+        accessToken
+      );
 
       if (getTaxReviewSignature(useTaxStore.getState()) !== initialSignature) {
         throw new Error('저장 중 입력 내용이 변경됐습니다. 다시 분석 결과 보기를 눌러주세요.');
@@ -149,7 +154,7 @@ export function SummaryRail({ onCalculate }) {
       // 후속 화면에서 거래 처리 중으로 판단하지 않도록 해제한다.
       useTaxStore.setState({ taxSaveBusy: false });
 
-      await onCalculate(taxInputId);
+      await onCalculate(taxInputId, accessToken);
     } catch (cause) {
       setError(cause?.message ?? '저장 상태를 확인하지 못했습니다.');
     } finally {

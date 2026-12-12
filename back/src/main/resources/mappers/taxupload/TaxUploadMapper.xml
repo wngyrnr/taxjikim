@@ -10,6 +10,7 @@
         <id property="taxInputId" column="TAX_INPUT_ID"/>
 
         <result property="userId" column="USER_ID"/>
+        <result property="accessToken" column="ACCESS_TOKEN"/>
         <result property="taxYear" column="TAX_YEAR"/>
         <result property="businessRegistered" column="BUSINESS_REGISTERED"/>
         <result property="dependentCount" column="DEPENDENT_COUNT"/>
@@ -40,6 +41,7 @@
 
         INSERT INTO tax_inputs (
         USER_ID,
+        ACCESS_TOKEN,
         TAX_YEAR,
         BUSINESS_REGISTERED,
         DEPENDENT_COUNT,
@@ -49,6 +51,7 @@
         )
         VALUES (
         #{userId},
+        #{accessToken},
         #{taxYear},
         #{businessRegistered},
         #{dependentCount},
@@ -62,6 +65,7 @@
         SELECT
         TAX_INPUT_ID,
         USER_ID,
+        ACCESS_TOKEN,
         TAX_YEAR,
         BUSINESS_REGISTERED,
         DEPENDENT_COUNT,
@@ -77,6 +81,7 @@
         SELECT
         TAX_INPUT_ID,
         USER_ID,
+        ACCESS_TOKEN,
         TAX_YEAR,
         BUSINESS_REGISTERED,
         DEPENDENT_COUNT,
