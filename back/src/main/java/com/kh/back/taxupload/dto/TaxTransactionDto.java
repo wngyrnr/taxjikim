@@ -67,6 +67,8 @@ public class TaxTransactionDto {
         // 식별자와 소유자는 서비스에서 결정한다.
         private Long taxInputId;
         private Long userId;
+        // 비회원 분석(userId == null) 전용 접근 토큰. 회원 분석은 항상 null이다.
+        private String accessToken;
 
         private Integer taxYear;
 
@@ -95,6 +97,8 @@ public class TaxTransactionDto {
         private String target;
 
         private Long taxInputId;
+        // 비회원 분석(taxInputId)에 접근할 때 함께 보내는 토큰. 회원 분석은 보내지 않아도 된다.
+        private String accessToken;
         private Long transactionId;
         private java.util.List<Long> transactionIds;
         private Integer taxYear;

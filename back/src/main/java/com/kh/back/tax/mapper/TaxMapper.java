@@ -38,8 +38,9 @@ public interface TaxMapper {
     // 분석번호와 소유자 회원번호가 모두 일치하는 저장 JSON을 조회한다.
     String findResult(@Param("taxInputId") Long taxInputId, @Param("userId") Long userId);
 
-    // 같은 분석의 귀속연도·가족 수·기부금액을 조회한다.
-    TaxCalculationInputDto findCalculationInput(@Param("taxInputId") Long taxInputId, @Param("userId") Long userId);
+    // 같은 분석의 귀속연도·가족 수·기부금액을 조회한다. 비회원 분석은 accessToken이 일치해야 한다.
+    TaxCalculationInputDto findCalculationInput(@Param("taxInputId") Long taxInputId, @Param("userId") Long userId,
+                                                 @Param("accessToken") String accessToken);
 
     // 분석에 저장된 전체 거래의 첫 날짜와 마지막 날짜를 함께 조회한다.
     TransactionPeriodDto findTransactionPeriod(@Param("taxInputId") Long taxInputId);

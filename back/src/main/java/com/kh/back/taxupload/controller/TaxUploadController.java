@@ -72,11 +72,12 @@ public class TaxUploadController {
     public ApiResponse<PdfParseResponseDto> parse(
             @AuthenticationPrincipal CustomUserDetails principal,
             @RequestParam(value = "taxInputId", required = false) Long taxInputId,
+            @RequestParam(value = "accessToken", required = false) String accessToken,
             @RequestParam("file") MultipartFile file
     ) throws IOException {
         // 기존 분석을 참조하는 PDF 요청은 해당 분석의 접근 권한을 확인한다.
         return ApiResponse.ok(
-                service.parse(principal, taxInputId, file)
+                service.parse(principal, taxInputId, accessToken, file)
         );
     }
 }
