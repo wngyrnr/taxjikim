@@ -5,6 +5,7 @@ import com.kh.back.auth.dto.RefreshTokenDto;
 import com.kh.back.auth.security.CustomAuthenticationProvider;
 import com.kh.back.auth.security.CustomUserDetails;
 import com.kh.back.auth.security.LoginSessionRepository;
+import com.kh.back.auth.security.LoginSessionRepository.RotationOutcome;
 import com.kh.back.auth.security.LoginSessionRepository.RotationResult;
 import com.kh.back.chat.handler.ChatWebSocketHandler;
 import com.kh.back.common.security.JwtTokenProvider;
@@ -148,13 +149,20 @@ public class AuthServiceImpl implements AuthService {
         String newJti = refreshTokenDto.getJti();
 
         // 4. Redis에서 토큰 확인과 교체. 실패 시 응답하지 않고 종료
-        RotationResult rotationResult = loginSessionRepository.rotateRefreshToken(
+        RotationOutcome outcome = loginSessionRepository.rotateRefreshToken(
                 userId, sessionId, jti, newJti, jwtTokenProvider.getRefreshTokenExpiration());
-        if (rotationResult == RotationResult.SESSION_ENDED) {
+        if (outcome.result() == RotationResult.SESSION_ENDED) {
             throw new BadCredentialsException("SESSION_REPLACED");
         }
-        if (rotationResult == RotationResult.TOKEN_REUSED) {
+        if (outcome.result() == RotationResult.TOKEN_REUSED) {
             throw new BadCredentialsException("토큰 탈취 위험이 감지되어 모든 세션이 만료되었습니다.");
+        }
+        if (outcome.result() == RotationResult.GRACE_PERIOD_REUSE) {
+            // access token이 만료된 직후 요청 두 개가 거의 동시에 들어와, 먼저 도착한 요청이 이미 jti를 회전시킨
+            // 경우다. 토큰 탈취가 아니라 정상적인 동시 요청이므로, Redis는 그대로 두고 이미 회전된 jti로
+            // 토큰만 다시 만들어 응답한다(세션을 끊지 않는다).
+            newRefreshToken = jwtTokenProvider.generateRefreshToken(userId, sessionId, outcome.currentJti())
+                    .getRefreshToken();
         }
 
         // 5. 교체 성공 후 쿠키 설정 및 액세스 토큰 반환
