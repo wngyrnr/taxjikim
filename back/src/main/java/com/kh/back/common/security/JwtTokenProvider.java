@@ -70,7 +70,7 @@ public class JwtTokenProvider {
                 .signWith(secretKey)
                 .compact();
 
-        // � 토큰 문자열과 jti를 같이 묶어서 반환
+        // 토큰 문자열과 jti를 같이 묶어서 반환
         return new RefreshTokenDto(refreshToken, jti);
     }
 
