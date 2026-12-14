@@ -9,7 +9,6 @@ import java.util.List;
 import static org.mockito.Mockito.*;
 
 /**
- * 회원이 새 상담방을 생성했을 때 관리자 전원에게 알림을 보내는지 확인한다.
  * 트랜잭션 동기화가 없는 일반 단위 테스트에서는 pushAfterCommit이 즉시 실행된다.
  */
 class NotificationServiceImplTest {
@@ -37,5 +36,32 @@ class NotificationServiceImplTest {
         verify(notificationMapper).insertChatRoomNotifications(eq(List.of(100L, 200L)), eq(10L), anyString());
         verify(sseEmitterRegistry).send(eq(100L), eq("notification"), any());
         verify(sseEmitterRegistry).send(eq(200L), eq("notification"), any());
+    }
+
+    @Test
+    void 알림을_읽으면_같은_계정의_다른_탭에도_SSE로_알린다() {
+        when(notificationMapper.markAsReadById(1L, 50L)).thenReturn(1);
+
+        service.markAsRead(1L, 50L);
+
+        verify(sseEmitterRegistry).send(eq(1L), eq("notification"), any());
+    }
+
+    @Test
+    void 전체_읽음_처리로_바뀐_알림이_없으면_다른_탭에_알리지_않는다() {
+        when(notificationMapper.markAllAsReadByUserId(1L)).thenReturn(0);
+
+        service.markAllAsRead(1L);
+
+        verify(sseEmitterRegistry, never()).send(any(), anyString(), any());
+    }
+
+    @Test
+    void 전체_읽음_처리로_바뀐_알림이_있으면_같은_계정의_다른_탭에도_SSE로_알린다() {
+        when(notificationMapper.markAllAsReadByUserId(1L)).thenReturn(3);
+
+        service.markAllAsRead(1L);
+
+        verify(sseEmitterRegistry).send(eq(1L), eq("notification"), any());
     }
 }
