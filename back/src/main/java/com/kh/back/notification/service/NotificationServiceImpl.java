@@ -78,13 +78,19 @@ public class NotificationServiceImpl implements NotificationService {
         if (updated == 0) {
             throw new ApiException(HttpStatus.NOT_FOUND, "NOTIFICATION_NOT_FOUND", "알림을 찾을 수 없습니다.");
         }
+        // 같은 계정으로 연 다른 탭의 안읽음 수·목록도 같이 갱신되도록 알린다.
+        pushAfterCommit(() -> sseEmitterRegistry.send(userId, NOTIFICATION_EVENT, Map.of("type", "READ")));
     }
 
     @Override
     @Transactional
     public void markAllAsRead(Long userId) {
         // 단건 읽음 처리와 달리, 읽을 미읽음 알림이 하나도 없어도(처리 행 수 0) 오류가 아니다.
-        notificationMapper.markAllAsReadByUserId(userId);
+        int updated = notificationMapper.markAllAsReadByUserId(userId);
+        if (updated > 0) {
+            // 실제로 바뀐 게 있을 때만 다른 탭에 알린다.
+            pushAfterCommit(() -> sseEmitterRegistry.send(userId, NOTIFICATION_EVENT, Map.of("type", "READ_ALL")));
+        }
     }
 
     @Override
