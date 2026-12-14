@@ -56,9 +56,14 @@ public class JwtTokenProvider {
 
     // JwtTokenProvider 내 메서드 수정
     public RefreshTokenDto generateRefreshToken(Long userId, String sessionId) {
+        return generateRefreshToken(userId, sessionId, UUID.randomUUID().toString());
+    }
+
+    // 동시 reissue 레이스에서 이미 회전된 jti를 그대로 재사용해 토큰만 다시 발급할 때 쓴다.
+    // (AuthServiceImpl.reissue의 GRACE_PERIOD_REUSE 분기 참고) Redis 상태는 건드리지 않는다.
+    public RefreshTokenDto generateRefreshToken(Long userId, String sessionId, String jti) {
         Date now = new Date();
         Date expiration = new Date(now.getTime() + refreshTokenExpiration);
-        String jti = UUID.randomUUID().toString();
 
         String refreshToken = Jwts.builder()
                 .subject(userId.toString())
