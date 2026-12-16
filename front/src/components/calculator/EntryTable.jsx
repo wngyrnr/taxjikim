@@ -311,7 +311,8 @@ export function EntryTable() {
 
     try {
       if (row.persisted) {
-        await deleteTransaction(row.taxInputId, row.transactionId);
+        const accessToken = useTaxStore.getState().taxAccessTokensById?.[row.taxInputId] ?? null;
+        await deleteTransaction(row.taxInputId, row.transactionId, accessToken);
       }
 
       commitOperation({ ...row, type: 'delete' });
