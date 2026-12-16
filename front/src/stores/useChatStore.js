@@ -394,8 +394,10 @@ export function useAdminChat(myUserId) {
     return () => {
       active = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    // roomIdParam이 바뀔 때마다(알림 딥링크로 다른 방을 가리키도록 URL만 바뀌는 경우 포함) 다시 복원한다.
+    // 마운트 1회만 실행하면, 이미 이 페이지에 있는 상태에서 다른 방 알림을 눌러도 URL만 바뀌고 방은
+    // 그대로였다(실제 버그).
+  }, [roomIdParam, updateParams]);
 
   // 탭을 바꿀 때는 항상 최신 1페이지로 목록을 통째로 새로 불러온다.
   const reloadList = useCallback(
