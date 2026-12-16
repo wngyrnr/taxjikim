@@ -205,7 +205,10 @@ def _amount(value):
     ):
         return None
 
-    return int(number)
+    # 출금을 "-30,000"처럼 음수로 적는 명세서가 있지만, 입출금 방향은 이미 별도 컬럼(_direction)으로
+    # 구분하므로 금액 자체는 항상 크기(절댓값)로 돌려준다. 부호를 그대로 넘기면 Java 쪽
+    # PlainDecimalDeserializer(0 이상만 허용)가 거부해 PDF 전체 분석이 실패한다.
+    return abs(int(number))
 
 
 def _rate(value):
@@ -215,7 +218,7 @@ def _rate(value):
         return None
 
     number = Decimal(match[1])
-    return number if math.isfinite(float(number)) else None
+    return abs(number) if math.isfinite(float(number)) else None
 
 
 def _direction(value, config):
@@ -748,7 +751,9 @@ def _parse(rows, page, config, page_hint):
                 amount = _amount(get("amount"))
 
             elif gross is not None and tax is not None:
-                amount = gross - tax
+                # gross·tax는 이미 크기(절댓값)이지만, 세액이 세전 금액보다 크게 잘못 읽히는 경우를
+                # 대비해 여기서도 음수가 그대로 나가지 않게 한다.
+                amount = abs(gross - tax)
                 basis = "ACTUAL"
 
         reasons = list(row["reasons"])
