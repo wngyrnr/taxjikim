@@ -28,7 +28,8 @@ public class CommentServiceImpl implements CommentService {
     private static final String POST_TYPE_QNA = "QNA";
 
     public List<CommentDto> findByPostId(Long postId) {
-        requirePost(postId);
+        PostDto post = requirePost(postId);
+        requireCommentVisible(post);
         return commentMapper.findByPostId(postId);
     }
 
@@ -138,5 +139,16 @@ public class CommentServiceImpl implements CommentService {
             throw new ApiException(HttpStatus.NOT_FOUND, "POST_NOT_FOUND", "게시글을 찾을 수 없습니다.");
         }
         return post;
+    }
+
+    // PostServiceImpl.findById와 같은 기준이다. 비공개 QNA는 작성자 본인과 관리자만 댓글을 볼 수 있고,
+    // 존재 여부가 드러나지 않도록 글이 없을 때와 같은 404로 응답한다.
+    private void requireCommentVisible(PostDto post) {
+        Long currentUserId = postValidator.currentUserIdOrNull();
+        boolean isOwner = currentUserId != null && currentUserId.equals(post.getUserId());
+        boolean isPrivateQna = POST_TYPE_QNA.equals(post.getPostType()) && !post.isPublic();
+        if (isPrivateQna && !isOwner && !postValidator.hasAdminRole()) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "POST_NOT_FOUND", "게시글을 찾을 수 없습니다.");
+        }
     }
 }

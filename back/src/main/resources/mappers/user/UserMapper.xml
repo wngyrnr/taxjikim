@@ -104,10 +104,12 @@
     </update>
 
     <!-- 계정 상태 관리 (탈퇴 / 휴면 / 복구) -->
-    <delete id="deleteUser">
-        DELETE FROM `users`
+    <!-- 글·댓글·파일 등 USER_ID를 참조하는 행이 있으면 하드 삭제 시 FK 제약으로 실패하므로 소프트 삭제한다. -->
+    <update id="deleteUser">
+        UPDATE `users`
+        SET USER_STATUS = 'DELETED'
         WHERE LOGIN_ID = #{loginId}
-    </delete>
+    </update>
 
     <update id="updateLastLoginAt">
         UPDATE `users`
