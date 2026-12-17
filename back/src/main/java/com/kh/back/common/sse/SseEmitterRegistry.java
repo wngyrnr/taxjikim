@@ -49,10 +49,16 @@ public class SseEmitterRegistry {
     }
 
     // 로그인한 회원의 구독 연결을 새로 만들어 등록한다. 연결이 끊기는 모든 경로(정상 종료·타임아웃·오류)에서 맵 정리를 보장한다.
+    // computeIfAbsent로 리스트를 가져온 뒤 따로 add하면, 그 사이에 다른 스레드의 removeEmitter/closeSessionsForUser가
+    // 끼어들어 이 리스트를 맵에서 떼어낼 수 있다 — 그러면 지금 추가하는 emitter는 맵에서 더 이상 찾을 수 없는
+    // 리스트에 들어가 고아가 된다(정리되지 않고 타임아웃까지 방치됨). compute로 읽기·쓰기를 한 번에 묶어 막는다.
     public SseEmitter subscribe(Long userId) {
         SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MS);
-        List<SseEmitter> emitters = emittersByUserId.computeIfAbsent(userId, key -> new CopyOnWriteArrayList<>());
-        emitters.add(emitter);
+        emittersByUserId.compute(userId, (key, existing) -> {
+            List<SseEmitter> emitters = existing != null ? existing : new CopyOnWriteArrayList<>();
+            emitters.add(emitter);
+            return emitters;
+        });
 
         // 클라이언트가 탭을 닫거나 응답 스트림이 정상적으로 끝났을 때 호출될 콜백.
         emitter.onCompletion(() -> removeEmitter(userId, emitter));
@@ -126,14 +132,13 @@ public class SseEmitterRegistry {
         });
     }
 
+    // subscribe()와 같은 이유로, "읽고 나서 지우기"가 아니라 computeIfPresent로 한 번에 처리한다.
+    // 같은 userId 키에 대한 compute 계열 호출은 ConcurrentHashMap이 서로 배타적으로 실행하므로,
+    // subscribe()의 등록과 이 메서드의 제거가 겹쳐도 한쪽이 끝난 뒤에 다른 쪽이 시작된다.
     private void removeEmitter(Long userId, SseEmitter emitter) {
-        List<SseEmitter> emitters = emittersByUserId.get(userId);
-        if (emitters == null) {
-            return;
-        }
-        emitters.remove(emitter);
-        if (emitters.isEmpty()) {
-            emittersByUserId.remove(userId, emitters);
-        }
+        emittersByUserId.computeIfPresent(userId, (key, emitters) -> {
+            emitters.remove(emitter);
+            return emitters.isEmpty() ? null : emitters;
+        });
     }
 }
