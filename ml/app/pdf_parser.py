@@ -20,6 +20,50 @@ from . import merge_parser, ocr_engine, ocr_parser
 
 CategoryResolver = Callable[[dict[str, Any]], str | None]
 
+# 열의 역할. HEADER_ROLE_PATTERNS·_schema·_parse에서 공통으로 쓴다.
+ROLE_DATE = "date"
+ROLE_TYPE = "type"
+ROLE_DESCRIPTION = "description"
+ROLE_NET = "net"
+ROLE_GROSS = "gross"
+ROLE_AMOUNT = "amount"
+ROLE_TAX = "tax"
+ROLE_TAX_RATE = "tax_rate"
+ROLE_CATEGORY = "category"
+ROLE_SEQUENCE = "sequence"
+
+# 거래 방향. 응답 스키마(transactionType)와도 그대로 맞닿아 있다.
+DIRECTION_INCOME = "INCOME"
+DIRECTION_EXPENSE = "EXPENSE"
+DIRECTION_UNKNOWN = "UNKNOWN"
+
+# 실제 입출금액을 어떻게 구했는지(amountBasis).
+AMOUNT_BASIS_ACTUAL = "ACTUAL"
+AMOUNT_BASIS_UNSPECIFIED = "UNSPECIFIED"
+
+# 페이지에서 거래를 어떤 방식으로 읽었는지(pageResults[].method).
+METHOD_PDF_POSITION = "PDF_POSITION"
+METHOD_PDF_TABLE = "PDF_TABLE"
+METHOD_PDF_MERGED = "PDF_MERGED"
+METHOD_OCR = "OCR"
+METHOD_NONE = "NONE"
+
+# back의 PythonPdfClientImpl이 그대로 매칭하는 에러 코드다. 이름은 자유롭게 바꿔도 되지만
+# 문자열 값 자체는 바꾸면 안 된다.
+ERROR_DAILY_DETAILS_REQUIRED = "PDF_DAILY_DETAILS_REQUIRED"
+ERROR_TRANSACTIONS_NOT_FOUND = "PDF_TRANSACTIONS_NOT_FOUND"
+
+# 비정상적으로 긴 숫자는 JSON 응답으로 직렬화하지 않는다(Decimal.adjusted() 기준).
+MAX_DECIMAL_EXPONENT = 308
+# 합계표 판별에 쓰는, 페이지별 선두 텍스트 길이 제한.
+SUMMARY_HEADING_CHAR_LIMIT = 1500
+# 페이지의 입출금 방향 힌트를 판단할 때 보는 선두 줄 수.
+DIRECTION_HINT_LINE_LIMIT = 15
+# 병합 셀 판별 시 허용하는 높이 오차(포인트 단위).
+CELL_HEIGHT_TOLERANCE = 0.01
+MASKED_IDENTIFIER = "***-****-****"
+CATEGORY_UNCLASSIFIED = "UNCLASSIFIED"
+
 # FastAPI 요청 스레드가 달라도 PDF 분석은 전용 스레드에서 순서대로 실행한다.
 _PDF_EXECUTOR = ThreadPoolExecutor(
     max_workers=1,
@@ -39,6 +83,9 @@ IDENTIFIER_PATTERN = re.compile(
     r"(?<!\d)(?:\d{6}-?[\d*]{7}|\d{3}-\d{2}-\d{5})(?!\d)"
 )
 
+# 유니코드 하이픈류 문자를 일반 '-'로 통일한다. _compact·_date에서 같이 쓴다.
+HYPHEN_LIKE_PATTERN = re.compile(r"[‐-―−]")
+
 DEFAULTS = {
     "max_pages": 50,
     "column_match_ratio": 0.9,
@@ -49,31 +96,31 @@ DEFAULTS = {
     "word_x_tolerance": 1.5,
     "word_y_tolerance": 3.0,
     "direction_aliases": {
-        "수입": "INCOME",
-        "입금": "INCOME",
-        "INCOME": "INCOME",
-        "지출": "EXPENSE",
-        "출금": "EXPENSE",
-        "EXPENSE": "EXPENSE",
+        "수입": DIRECTION_INCOME,
+        "입금": DIRECTION_INCOME,
+        DIRECTION_INCOME: DIRECTION_INCOME,
+        "지출": DIRECTION_EXPENSE,
+        "출금": DIRECTION_EXPENSE,
+        DIRECTION_EXPENSE: DIRECTION_EXPENSE,
     },
 }
 
 # 공백과 단위를 제거한 헤더 전체를 비교해 열의 역할을 판별한다.
 HEADER_ROLE_PATTERNS = (
-    ("date", r"날짜|일자|거래일(?:자|시)?|사용일자|date"),
-    ("type", r"(?:거래)?구분|거래유형|type"),
-    ("description", r"(?:거래)?(?:내용|설명)|적요|가맹점|description"),
+    (ROLE_DATE, r"날짜|일자|거래일(?:자|시)?|사용일자|date"),
+    (ROLE_TYPE, r"(?:거래)?구분|거래유형|type"),
+    (ROLE_DESCRIPTION, r"(?:거래)?(?:내용|설명)|적요|가맹점|description"),
     (
-        "net",
+        ROLE_NET,
         r"실제(?:금액|(?:입출금|입금|출금)(?:액|금액))"
         r"|실(?:수령|입금)액|세후(?:금액|수입|입금액)|netamount",
     ),
-    ("gross", r"세전(?:금액|수입|수입금액|입금액)|지급총액|grossamount"),
-    ("amount", r"(?:거래|사용|결제|수입|지출)?금액|amount"),
-    ("tax", r"(?:공제)?세액|원천징수액|차감세액|차감세금|tax"),
-    ("tax_rate", r"(?:차감|원천징수)?세율|taxrate"),
-    ("category", r"카테고리|분류|category"),
-    ("sequence", r"(?:거래|승인|계좌)?번호|순번|no\.?"),
+    (ROLE_GROSS, r"세전(?:금액|수입|수입금액|입금액)|지급총액|grossamount"),
+    (ROLE_AMOUNT, r"(?:거래|사용|결제|수입|지출)?금액|amount"),
+    (ROLE_TAX, r"(?:공제)?세액|원천징수액|차감세액|차감세금|tax"),
+    (ROLE_TAX_RATE, r"(?:차감|원천징수)?세율|taxrate"),
+    (ROLE_CATEGORY, r"카테고리|분류|category"),
+    (ROLE_SEQUENCE, r"(?:거래|승인|계좌)?번호|순번|no\.?"),
 )
 
 
@@ -81,13 +128,17 @@ def _text(value):
     return str(value if value is not None else "").strip()
 
 
+def _normalize_hyphens(value):
+    return HYPHEN_LIKE_PATTERN.sub("-", _text(value))
+
+
 def _compact(value):
-    source = re.sub(r"[\u2010-\u2015\u2212]", "-", _text(value))
+    source = _normalize_hyphens(value)
     return re.sub(r"\s+", "", source)
 
 
 def _mask(value):
-    return IDENTIFIER_PATTERN.sub("***-****-****", _text(value))
+    return IDENTIFIER_PATTERN.sub(MASKED_IDENTIFIER, _text(value))
 
 
 def _settings(config):
@@ -142,7 +193,7 @@ def _settings(config):
         not isinstance(directions, dict)
         or any(
             not isinstance(key, str)
-            or value not in {"INCOME", "EXPENSE"}
+            or value not in {DIRECTION_INCOME, DIRECTION_EXPENSE}
             for key, value in directions.items()
         )
     ):
@@ -162,7 +213,7 @@ def _empty(value):
 
 def _date(value):
     found = set()
-    source = re.sub(r"[\u2010-\u2015\u2212]", "-", _text(value))
+    source = _normalize_hyphens(value)
 
     for match in DATE_PATTERN.finditer(source):
         try:
@@ -200,8 +251,7 @@ def _amount(value):
     if (
         not number.is_finite()
         or number != number.to_integral_value()
-        # 비정상적으로 긴 숫자는 JSON 응답으로 직렬화하지 않는다.
-        or number.adjusted() > 308
+        or number.adjusted() > MAX_DECIMAL_EXPONENT
     ):
         return None
 
@@ -224,7 +274,7 @@ def _rate(value):
 def _direction(value, config):
     return config["direction_aliases"].get(
         _compact(value).upper(),
-        "UNKNOWN",
+        DIRECTION_UNKNOWN,
     )
 
 
@@ -236,12 +286,12 @@ def _direction_hint(source):
     income = bool(re.search(r"수입(?:내역|금액)|입금액|세전수입", heading))
 
     if expense and not income:
-        return "EXPENSE"
+        return DIRECTION_EXPENSE
 
     if income and not expense:
-        return "INCOME"
+        return DIRECTION_INCOME
 
-    return "UNKNOWN"
+    return DIRECTION_UNKNOWN
 
 
 def words_to_rows(words, config=None, *, align_transaction_columns=False):
@@ -339,7 +389,9 @@ def words_to_rows(words, config=None, *, align_transaction_columns=False):
 
         if align_transaction_columns:
             roles = [_header_role(cell) for cell in cells]
-            if roles[0] == "date" and {"type", "description", "gross", "tax", "net"}.issubset(roles):
+            if roles[0] == ROLE_DATE and {
+                ROLE_TYPE, ROLE_DESCRIPTION, ROLE_GROSS, ROLE_TAX, ROLE_NET
+            }.issubset(roles):
                 if header_index is not None:
                     # 표가 여러 개면 페이지 전체를 하나의 헤더로 해석하지 않는다.
                     align_transaction_columns = False
@@ -440,7 +492,7 @@ def _text_rows(source, config):
                 tokens = line[match.end():].split()
                 cells = [match.group(0)]
 
-                if tokens and _direction(tokens[0], config) != "UNKNOWN":
+                if tokens and _direction(tokens[0], config) != DIRECTION_UNKNOWN:
                     cells.append(tokens.pop(0))
 
                 trailing = []
@@ -529,7 +581,7 @@ def _table_rows(table, config):
         center = statistics.median(
             (box[1] + box[3]) / 2
             for box in boxes
-            if abs((box[3] - box[1]) - minimum_height) < 0.01
+            if abs((box[3] - box[1]) - minimum_height) < CELL_HEIGHT_TOLERANCE
         )
 
         for column, box in enumerate(physical.cells):
@@ -575,7 +627,7 @@ def _schema(rows, config):
     ]
 
     if not dated:
-        return {}, [], None, "UNKNOWN", False
+        return {}, [], None, DIRECTION_UNKNOWN, False
 
     width = Counter(
         len(cells) for _, cells in dated
@@ -611,8 +663,8 @@ def _schema(rows, config):
         roles.pop(role, None)
 
     # 실제 금액 열이 겹치면 다른 숫자 열로 대체하지 않는다.
-    ambiguous_amount = "net" in conflicts or (
-        "net" not in roles and "amount" in conflicts
+    ambiguous_amount = ROLE_NET in conflicts or (
+        ROLE_NET not in roles and ROLE_AMOUNT in conflicts
     )
 
     def ratio(column, predicate):
@@ -627,9 +679,9 @@ def _schema(rows, config):
         )
 
     for role, predicate in (
-        ("date", lambda value: _date(value) is not None),
-        ("type", lambda value: _direction(value, config) != "UNKNOWN"),
-        ("tax_rate", lambda value: _rate(value) is not None),
+        (ROLE_DATE, lambda value: _date(value) is not None),
+        (ROLE_TYPE, lambda value: _direction(value, config) != DIRECTION_UNKNOWN),
+        (ROLE_TAX_RATE, lambda value: _rate(value) is not None),
     ):
         if role in roles:
             continue
@@ -648,7 +700,7 @@ def _schema(rows, config):
         column
         for column in range(width)
         if column not in roles.values()
-        and ("date" not in roles or column >= roles["date"])
+        and (ROLE_DATE not in roles or column >= roles[ROLE_DATE])
         and ratio(
             column, lambda value: _amount(value) is not None
         ) >= config["column_match_ratio"]
@@ -659,7 +711,7 @@ def _schema(rows, config):
 
     descriptions = (
         []
-        if "description" in roles
+        if ROLE_DESCRIPTION in roles
         else [
             column
             for column in range(width)
@@ -704,27 +756,27 @@ def _parse(rows, page, config, page_hint):
             return cells[column] if valid and column is not None else ""
 
         when = (
-            _date(get("date"))
-            if valid and "date" in roles
+            _date(get(ROLE_DATE))
+            if valid and ROLE_DATE in roles
             else next(iter(dates))
             if len(dates) == 1
             else None
         )
 
-        typ = _direction(get("type"), config)
+        typ = _direction(get(ROLE_TYPE), config)
 
-        if typ == "UNKNOWN" and valid:
-            kinds = {_direction(cell, config) for cell in cells} - {"UNKNOWN"}
+        if typ == DIRECTION_UNKNOWN and valid:
+            kinds = {_direction(cell, config) for cell in cells} - {DIRECTION_UNKNOWN}
 
             typ = (
                 next(iter(kinds))
                 if len(kinds) == 1
                 else table_hint
-                if table_hint != "UNKNOWN"
+                if table_hint != DIRECTION_UNKNOWN
                 else page_hint
             )
 
-        description = get("description") or (
+        description = get(ROLE_DESCRIPTION) or (
             " ".join(
                 cells[column]
                 for column in descriptions
@@ -735,26 +787,26 @@ def _parse(rows, page, config, page_hint):
             else " | ".join(cells)
         )
 
-        gross = _amount(get("gross"))
-        tax = _amount(get("tax"))
-        rate = _rate(get("tax_rate"))
+        gross = _amount(get(ROLE_GROSS))
+        tax = _amount(get(ROLE_TAX))
+        rate = _rate(get(ROLE_TAX_RATE))
 
         amount = None
-        basis = "UNSPECIFIED"
+        basis = AMOUNT_BASIS_UNSPECIFIED
 
         if valid and not ambiguous_amount:
-            if "net" in roles:
-                amount = _amount(get("net"))
-                basis = "ACTUAL"
+            if ROLE_NET in roles:
+                amount = _amount(get(ROLE_NET))
+                basis = AMOUNT_BASIS_ACTUAL
 
-            elif "amount" in roles:
-                amount = _amount(get("amount"))
+            elif ROLE_AMOUNT in roles:
+                amount = _amount(get(ROLE_AMOUNT))
 
             elif gross is not None and tax is not None:
                 # gross·tax는 이미 크기(절댓값)이지만, 세액이 세전 금액보다 크게 잘못 읽히는 경우를
                 # 대비해 여기서도 음수가 그대로 나가지 않게 한다.
                 amount = abs(gross - tax)
-                basis = "ACTUAL"
+                basis = AMOUNT_BASIS_ACTUAL
 
         reasons = list(row["reasons"])
 
@@ -766,7 +818,7 @@ def _parse(rows, page, config, page_hint):
             reasons.append("실제 입출금액을 확인할 수 없습니다.")
 
         # 원문에 세액이 없으면 추출한 세전 금액과 실제 금액에서 계산한다.
-        if typ == "INCOME" and gross is not None and amount is not None and tax is None:
+        if typ == DIRECTION_INCOME and gross is not None and amount is not None and tax is None:
             tax = gross - amount
 
         reasons = list(dict.fromkeys(reasons))
@@ -780,15 +832,15 @@ def _parse(rows, page, config, page_hint):
                 "documentYear": int(when[:4]) if when else None,
                 "transactionType": typ,
                 "description": _mask(description),
-                "category": "UNCLASSIFIED",
-                "categoryName": _mask(get("category")) or None,
+                "category": CATEGORY_UNCLASSIFIED,
+                "categoryName": _mask(get(ROLE_CATEGORY)) or None,
                 "amount": amount,
                 "actualAmount": amount,
-                "preTaxIncome": gross if typ == "INCOME" else None,
-                "taxDeducted": tax if typ == "INCOME" else None,
+                "preTaxIncome": gross if typ == DIRECTION_INCOME else None,
+                "taxDeducted": tax if typ == DIRECTION_INCOME else None,
                 "deductedTaxRate": (
                     float(rate)
-                    if rate is not None and typ == "INCOME"
+                    if rate is not None and typ == DIRECTION_INCOME
                     else None
                 ),
                 "pageNumber": page,
@@ -806,7 +858,7 @@ def _parse(rows, page, config, page_hint):
 
 
 def _is_transaction_table(rows: list[dict[str, Any]]) -> bool:
-    amount_roles = {"amount", "net", "gross"}
+    amount_roles = {ROLE_AMOUNT, ROLE_NET, ROLE_GROSS}
     header_widths = set()
 
     for row in rows:
@@ -849,7 +901,7 @@ def _extract_page_rows(
     native_words = ocr_engine.extract_words(native_textpage)
 
     images = page.get_image_info()
-    native_method = "PDF_POSITION"
+    native_method = METHOD_PDF_POSITION
     native_groups = []
 
     if native_words and not _needs_image_ocr(
@@ -867,7 +919,7 @@ def _extract_page_rows(
                 table_groups.append(rows)
 
         if table_groups:
-            native_method = "PDF_TABLE"
+            native_method = METHOD_PDF_TABLE
             native_groups = table_groups
         else:
             rows = _rows(
@@ -883,7 +935,7 @@ def _extract_page_rows(
             return native_method, native_groups, native_text
 
     if not images and not page.get_drawings():
-        return "NONE", [], native_text
+        return METHOD_NONE, [], native_text
 
     ocr_words = ocr_engine.recognize_words(page)
     ocr_text = " ".join(word["text"] for word in ocr_words)
@@ -892,7 +944,7 @@ def _extract_page_rows(
         # 혼합형은 단어를 병합한 뒤 행을 구성한다.
         merged_words = merge_parser.merge_words(native_words, ocr_words)
         rows = _rows(merge_parser.words_to_rows(merged_words), settings)
-        return "PDF_MERGED", [rows], native_text + "\n" + ocr_text
+        return METHOD_PDF_MERGED, [rows], native_text + "\n" + ocr_text
 
     if native_words:
         if not native_groups:
@@ -902,7 +954,7 @@ def _extract_page_rows(
         return native_method, native_groups, native_text
 
     rows = _rows(ocr_parser.words_to_rows(ocr_words), settings)
-    return "OCR", [rows], ocr_text
+    return METHOD_OCR, [rows], ocr_text
 
 
 def _read_pdf(
@@ -930,7 +982,9 @@ def _read_pdf(
             method, groups, page_text = _extract_page_rows(page, settings)
             document_parts.append(page_text)
 
-            hint = _direction_hint("\n".join(page_text.splitlines()[:15]))
+            hint = _direction_hint(
+                "\n".join(page_text.splitlines()[:DIRECTION_HINT_LINE_LIMIT])
+            )
             selected = [
                 item
                 for rows in groups
@@ -941,7 +995,7 @@ def _read_pdf(
             pages.append(
                 {
                     "pageNumber": number,
-                    "method": method if selected else "NONE",
+                    "method": method if selected else METHOD_NONE,
                     "extractedCount": len(selected),
                     "parsedCount": sum(
                         item["parseSuccess"] for item in selected
@@ -975,15 +1029,17 @@ def extract_transactions(
     document_text = "\n".join(document_parts)
 
     if not transactions:
-        heading = _compact("\n".join(part[:1500] for part in document_parts))
+        heading = _compact(
+            "\n".join(part[:SUMMARY_HEADING_CHAR_LIMIT] for part in document_parts)
+        )
 
         if (
             re.search(r"집계|월별|지출처별|합계금액", heading)
             and not DATE_PATTERN.search(document_text)
         ):
-            raise ValueError("PDF_DAILY_DETAILS_REQUIRED")
+            raise ValueError(ERROR_DAILY_DETAILS_REQUIRED)
 
-        raise ValueError("PDF_TRANSACTIONS_NOT_FOUND")
+        raise ValueError(ERROR_TRANSACTIONS_NOT_FOUND)
 
     if category_resolver is not None:
         masked_document = _mask(document_text)
@@ -999,7 +1055,7 @@ def extract_transactions(
                     "documentText": masked_document,
                 }
             )
-            item["category"] = _text(resolved) or "UNCLASSIFIED"
+            item["category"] = _text(resolved) or CATEGORY_UNCLASSIFIED
 
     parsed = sum(item["parseSuccess"] for item in transactions)
 
