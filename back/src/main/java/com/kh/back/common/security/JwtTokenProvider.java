@@ -8,7 +8,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.MalformedJwtException;
 import io.jsonwebtoken.UnsupportedJwtException;
 import io.jsonwebtoken.security.Keys;
-import io.jsonwebtoken.security.SignatureException;
+import io.jsonwebtoken.security.SecurityException;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -99,7 +99,11 @@ public class JwtTokenProvider {
                     .parseSignedClaims(token);
             getUserId(token);
             return true;
-        } catch (SecurityException | SignatureException e) {
+        } catch (SecurityException e) {
+            // SignatureException(서명 불일치)뿐 아니라 WeakKeyException(헤더의 alg를 위조해
+            // 서버 키 길이로는 감당 못 하는 알고리즘을 요구하는 경우) 등 SecurityException 계열을
+            // 모두 포함한다. 둘을 함께 캐치하면 다중 캐치 규칙상 컴파일 에러가 난다
+            // (SignatureException이 SecurityException의 하위 타입이기 때문).
             log.error("잘못된 JWT 서명입니다.");
         } catch (ExpiredJwtException e) {
             log.error("만료된 JWT 토큰입니다.");
