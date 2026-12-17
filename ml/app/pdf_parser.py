@@ -8,7 +8,6 @@ import re
 import statistics
 
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
@@ -63,12 +62,6 @@ DIRECTION_HINT_LINE_LIMIT = 15
 CELL_HEIGHT_TOLERANCE = 0.01
 MASKED_IDENTIFIER = "***-****-****"
 CATEGORY_UNCLASSIFIED = "UNCLASSIFIED"
-
-# FastAPI 요청 스레드가 달라도 PDF 분석은 전용 스레드에서 순서대로 실행한다.
-_PDF_EXECUTOR = ThreadPoolExecutor(
-    max_workers=1,
-    thread_name_prefix="pdf-analysis",
-)
 
 DATE_PATTERN = re.compile(
     r"(?<!\d)((?:19|20)\d{2})\s*[./\-년]\s*"
@@ -1020,11 +1013,10 @@ def extract_transactions(
 ) -> dict[str, Any]:
     settings = _settings(config)
 
-    transactions, pages, document_parts = _PDF_EXECUTOR.submit(
-        _read_pdf,
-        pdf_bytes,
-        settings,
-    ).result()
+    # PDF 자체를 읽는 건 요청마다 별도 pymupdf.Document를 여는 한 동시에 실행해도 안전하다.
+    # 실제로 직렬화가 필요한 건 Tesseract를 쓰는 OCR 호출뿐이라, 그 지점만
+    # ocr_engine.recognize_words 안에서 잠근다(_OCR_LOCK 참고).
+    transactions, pages, document_parts = _read_pdf(pdf_bytes, settings)
 
     document_text = "\n".join(document_parts)
 
