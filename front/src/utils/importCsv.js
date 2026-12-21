@@ -44,7 +44,45 @@ const parseAmount = (raw) => {
   return digits ? Number(digits) : 0;
 };
 
-const splitLine = (line) => line.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
+// 그냥 콤마로만 자르면 "10,000"처럼 따옴표로 감싼 금액의 내부 콤마까지 구분자로 잘못 보고
+// 뒷부분을 잃어버린다(CSV 표준은 따옴표 안의 콤마를 구분자로 보지 않는다). 따옴표 상태를
+// 추적하면서 한 글자씩 읽어, 따옴표 안의 콤마·이스케이프된 큰따옴표("")는 그대로 내용으로 담는다.
+const splitLine = (line) => {
+  const cells = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+
+    if (inQuotes) {
+      if (char === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += char;
+      }
+      continue;
+    }
+
+    if (char === '"' && current.trim() === '') {
+      inQuotes = true;
+      current = '';
+    } else if (char === ',') {
+      cells.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+
+  cells.push(current.trim());
+  return cells;
+};
 
 /** 날짜·구분·카테고리·내용·금액을 문자열로 담은 행들을 확실한 내역(confident)과 확인이 필요한 내역(ambiguous)으로 나눈다. CSV·PDF 공용. */
 export function classifyRows(rawRows) {
